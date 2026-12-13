@@ -2,6 +2,11 @@
 
 What changed in each version of `@sharadox/brand-generator-web-library`, newest first.
 
+## 0.2.1
+
+`&` and `<` in the editable text of `inkscape.svg` are escaped (an `&` made the file invalid XML, and Inkscape dropped
+it from the PNGs).
+
 ## 0.2.0
 
 Options for brands beyond Sharadox's look, every one off by default (Sharadox's and Micael Pires's assets are byte for

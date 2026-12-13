@@ -5,7 +5,8 @@ const escape = (value: string) =>
 
 /**
  * Writes a tree as XML, one element per line indented with tabs (Prettier formats it afterwards): groups and the
- * root stay open/close pairs (`></g>`), other empty elements close themselves, leaf text is written as is.
+ * root stay open/close pairs (`></g>`), other empty elements close themselves, leaf text is written with `&` and `<`
+ * escaped.
  *
  * @example
  * writeXml(element("svg", [["viewBox", "0 0 32 32"]])); // '<svg viewBox="0 0 32 32"></svg>\n'
@@ -21,7 +22,7 @@ function write(node: XmlNode, depth: number, output: string[]): void {
   output.push(indent, "<", node.name);
   for (const [key, value] of node.attributes) output.push(` ${key}="${escape(value)}"`);
   if (node.text !== undefined) {
-    output.push(`>${node.text}</${node.name}>\n`);
+    output.push(`>${node.text.replaceAll("&", "&amp;").replaceAll("<", "&lt;")}</${node.name}>\n`);
   } else if (node.children.length === 0) {
     output.push(node.name === "g" || node.name === "svg" ? `></${node.name}>\n` : " />\n");
   } else {
