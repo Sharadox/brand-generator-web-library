@@ -7,7 +7,8 @@
   "author": "Sharadox <contact@sharadox.com>",
   "type": "module",
   "bin": {
-    "brand-generate": "./distribution/brand-generate/entry/index.js"
+    "brand-generate": "./distribution/brand-generate/entry/index.js",
+    "brand-asset-copy": "./distribution/brand-asset-copy/entry/index.js"
   },
   "exports": {
     "./*/type": {
