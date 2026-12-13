@@ -26,8 +26,8 @@ export interface Configuration {
   icon: IconSettings;
   background: BackgroundSettings;
   phrases: PhraseSettings[];
-  /** The icon with a phrase; none: no logotype. */
-  logotype?: LogotypeSettings;
+  /** The icon with a phrase (or several: each its own folder); none: no logotype. */
+  logotype?: LogotypeSettings | LogotypeSettings[];
   characters: CharacterSettings;
   /** The print standard of the print canvases' PDFs. */
   print?: PrintSettings;
@@ -42,6 +42,18 @@ export interface PrintSettings {
   date: [number, number, number];
   /** The PDF's Producer (default `sharadox-brand-generator`). */
   producer?: string;
+  /** Two-sided print cards: one PDF of two pages, the front and the back (none: each side is its own PDF only). */
+  cards?: CardSettings[];
+}
+
+/** A two-sided print card: `<folder>/index.pdf`, page 1 the front, page 2 the back. */
+export interface CardSettings {
+  /** Where the card's PDF goes, under `source/` (kebab-case folders: `business-card/square/black`). */
+  folder: string;
+  /** The front: a generated folder of an asset on a print canvas (`…/add/background/business-card/…`). */
+  front: string;
+  /** The back: another one, on the same print canvas and in the same color style. */
+  back: string;
 }
 
 /** A color style: its own colors (and print CMYK percentages), or a light/dark pair of other color styles. */
@@ -49,8 +61,36 @@ export interface ColorStyleSettings {
   name: string;
   colors?: Record<string, string>;
   cmyk?: Record<string, [number, number, number, number]>;
+  /**
+   * Palettes painted with a gradient in this color style (their `colors` value stays the flat color: the input's
+   * color and the fallback); a light/dark pair's two styles must have the same gradient shape.
+   */
+  gradients?: Record<string, GradientSettings>;
   light?: string;
   dark?: string;
+}
+
+/**
+ * A linear gradient: across the painted shape's box, by its CSS `angle` (degrees; only where the box is known: text
+ * lines and overlays) or by the line from (`x1`, `y1`) to (`x2`, `y2`) in the box's fractions.
+ */
+export interface GradientSettings {
+  angle?: number;
+  x1?: number;
+  y1?: number;
+  x2?: number;
+  y2?: number;
+  /** At least two, their offsets from 0 to 1 in order. */
+  stops: GradientStop[];
+}
+
+export interface GradientStop {
+  offset: number;
+  color: string;
+  /** From 0 to 1 (default 1; print needs 1). */
+  opacity?: number;
+  /** The stop's print color, in percentages (needed on print canvases). */
+  cmyk?: [number, number, number, number];
 }
 
 export interface CornerStyleSettings {
@@ -65,6 +105,8 @@ export interface TypefaceSettings {
   family: string;
   /** The font file name; `{weight}` becomes the weight's `file`. */
   file: string;
+  /** The CSS font style (`italic`; default none: normal). */
+  style?: string;
 }
 
 export interface WeightSettings {
@@ -84,6 +126,8 @@ export interface CanvasSettings {
   assetWidth?: number;
   /** A print canvas: it also gets a PDF. */
   print?: PrintCanvas;
+  /** The canvas's corner radius: transparent beyond it (default none: square). */
+  radius?: number;
 }
 
 /** A print canvas's bleed, safe margin, and the palette that replaces translucent colors. */
@@ -114,7 +158,10 @@ export interface Backgrounds {
 }
 
 export interface IconSettings {
+  /** The palette the input is drawn in, and the icon's folder. */
   palette: string;
+  /** Every palette the icon is drawn in (default: `palette` only). */
+  palettes?: string[];
   cornerStyles: string[];
   colorStyles: string[];
   exports: Exports;
@@ -127,6 +174,29 @@ export interface BackgroundSettings {
   colorStyles: string[];
   canvases: string[];
   exports: Exports;
+  /** Photos instead of the flat background, per color style and canvas, with overlays (default none). */
+  photos?: PhotoSettings[];
+}
+
+/** A photo filling a canvas (cover) in one color style, over the background's flat color, under its overlays. */
+export interface PhotoSettings {
+  colorStyle: string;
+  canvas: string;
+  /** The photo (a JPEG), from `source/generator/input/`. */
+  file: string;
+  /** A print canvas's photo as printed: a CMYK JPEG of the same picture (overlays already in it). */
+  print?: string;
+  overlays?: OverlaySettings[];
+}
+
+/** A rectangle painted over the photo (default: the whole canvas), in a palette, with an opacity (default 1). */
+export interface OverlaySettings {
+  palette: string;
+  opacity?: number;
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
 }
 
 /** A text asset written from `input/<name>/index.txt`, or one per item data folder (language). */
@@ -144,12 +214,52 @@ export interface PhraseSettings {
   exports: Exports;
   backgrounds?: Backgrounds;
   labeled?: LabeledSettings;
+  /** Space between letters, in em (default 0). */
+  letterSpacing?: number;
+  /**
+   * Several lines, each with its own style: the input's lines (one per line of `index.txt`) and other phrases'
+   * (none: one line). Left to right only.
+   */
+  lines?: PhraseLine[];
+  /** The height a line takes at size 1 (default 32, the text box; 22, the font size, is CSS's `line-height: 1`). */
+  lineHeight?: number;
+  /** How the lines line up: `start` (default), `center` or `end`. */
+  align?: string;
+}
+
+/**
+ * One line of a multi-line phrase: the input's next line, or another phrase's text (`phrase`: all its lines, their own
+ * styles over this one's), in the phrase's variant unless it sets its own typeface, weight, casing or palette.
+ */
+export interface PhraseLine {
+  phrase?: string;
+  typeface?: string;
+  weight?: string;
+  casing?: string;
+  palette?: string;
+  /** The line's scale (default 1). */
+  size?: number;
+  letterSpacing?: number;
+  lineHeight?: number;
+  /** Space above the line, at size 1 (default 0). */
+  gap?: number;
 }
 
 /** The icon with a phrase, in every font and casing of that phrase. */
 export interface LogotypeSettings {
+  /** The folder it is written to (default `logotype`). */
+  folder?: string;
   phrase: string;
   palette: string;
+  /** The palette of the phrase (default `palette`). */
+  phrasePalette?: string;
+  /** The phrase's scale beside the icon (default 1). */
+  phraseScale?: number;
+  /**
+   * How it goes on canvases: `canvas` (default: as large as possible within half the canvas) or `icon` (its icon at
+   * the icon's own size there, the whole centered).
+   */
+  placement?: string;
   /** The space between the icon and the phrase. */
   gap: number;
   /** The space between the logotype and an added phrase. */

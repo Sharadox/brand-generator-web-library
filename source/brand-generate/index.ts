@@ -4,8 +4,11 @@ import { basename, dirname, join, relative } from "node:path";
 import type { AssetDocument } from "@sharadox/brand-generator-web-library/asset-document/type";
 import type { BrandGenerateOptions } from "@sharadox/brand-generator-web-library/brand-generate/type";
 import type { ImageJob } from "@sharadox/brand-generator-web-library/image-export/type";
+import type { CanvasSettings } from "@sharadox/brand-generator-web-library/configuration/type";
+import type { PdfWriteOptions } from "@sharadox/brand-generator-web-library/pdf-write/type";
 import { BrandDesign } from "@sharadox/brand-generator-web-library/brand-design";
-import { readConfiguration } from "@sharadox/brand-generator-web-library/configuration-read";
+import { logotypeList, readConfiguration } from "@sharadox/brand-generator-web-library/configuration-read";
+import { addPaintServers } from "@sharadox/brand-generator-web-library/paint-server-add";
 import { findInput, readInput } from "@sharadox/brand-generator-web-library/input-read";
 import { generateIcon } from "@sharadox/brand-generator-web-library/icon-generate";
 import { generateBackground } from "@sharadox/brand-generator-web-library/background-generate";
@@ -27,7 +30,7 @@ const GENERATED = ["icon", "logotype", "background", "text/separator"];
 /**
  * Generates a brand library from its inputs (`source/generator/input/`: `index.json`, the configuration, and the
  * hand-drawn drawings and texts): every asset folder under `source/` is deleted and written again (`inkscape.svg`,
- * `index.svg`, print PDFs, texts), the SVGs are formatted with the brand's Prettier, the PNGs and favicons are exported
+ * `index.svg` with its gradients and photos, print PDFs and two-sided cards, texts), the SVGs are formatted with the brand's Prettier, the PNGs and favicons are exported
  * with Inkscape and ImageMagick (reusing every cached one whose `inkscape.svg` did not change), and a React component
  * is written beside every `index.svg`. The output is deterministic.
  *
@@ -48,6 +51,16 @@ export async function generateBrand(options: BrandGenerateOptions): Promise<void
   const background =
     findInput(design, inputs, "background", configuration.background.palette) ??
     readInput(design, DEFAULT_BACKGROUND, configuration.background.palette);
+  // Photos go in the SVGs as data URLs; a print canvas's photo prints from its CMYK version.
+  const printImages: Record<string, Uint8Array> = {};
+  if (configuration.background.photos) {
+    background.photos = new Map();
+    for (const photo of configuration.background.photos) {
+      const href = `data:image/jpeg;base64,${readFileSync(join(inputs, photo.file)).toString("base64")}`;
+      background.photos.set(`${photo.colorStyle} ${photo.canvas}`, href);
+      if (photo.print) printImages[href] = new Uint8Array(readFileSync(join(inputs, photo.print)));
+    }
+  }
   const icon = findInput(design, inputs, "icon", configuration.icon.palette);
   const documents: AssetDocument[] = [];
   if (icon) documents.push(...generateIcon(design, icon, background));
@@ -73,6 +86,12 @@ export async function generateBrand(options: BrandGenerateOptions): Promise<void
   documents.push(...text.documents);
 
   const generated = [...GENERATED, ...text.folders];
+  for (const folder of [
+    ...logotypeList(configuration).map((logotype) => logotype.folder ?? "logotype"),
+    ...(configuration.print?.cards ?? []).map((card) => card.folder.split("/")[0]!),
+  ]) {
+    if (!generated.includes(folder)) generated.push(folder);
+  }
   for (const name of readdirSync(inputs)) {
     if (
       statSync(join(inputs, name)).isDirectory() &&
@@ -112,18 +131,22 @@ export async function generateBrand(options: BrandGenerateOptions): Promise<void
   const unique = [...new Map(documents.toReversed().map((document) => [document.folder.join("/"), document])).values()];
   const jobs: ImageJob[] = [];
   const indexes: string[] = [];
+  const printed = new Map<string, [string, string, string]>();
   for (const document of unique) {
     const folder = join(source, ...document.folder);
     mkdirSync(folder, { recursive: true });
     const followsSystem = design.followsSystem(document.style);
+    const tree = addPaintServers(design, document.tree, document.style);
     if (!followsSystem) {
-      writeFileSync(join(folder, "inkscape.svg"), writeXml(design.resolve(document.tree, document.style)));
+      writeFileSync(join(folder, "inkscape.svg"), writeXml(design.resolve(tree, document.style)));
       if (document.exports.png) jobs.push(imageJob(design, folder, document));
     }
-    const index = writeXml(convertProduction(design, document.tree, document.style));
+    const index = writeXml(convertProduction(design, tree, document.style));
     const canvas = printCanvas(design, document.folder);
     if (canvas && !followsSystem) {
-      writeFileSync(join(folder, "index.pdf"), writePdf(index, pdfOptions(design, canvas, document.style)));
+      const options = pdfOptions(design, canvas, document.style, printImages);
+      writeFileSync(join(folder, "index.pdf"), writePdf(index, options));
+      printed.set(document.folder.join("/"), [index, canvas.name, document.style]);
     }
     writeFileSync(join(folder, "index.svg"), index);
     indexes.push(folder);
@@ -132,6 +155,20 @@ export async function generateBrand(options: BrandGenerateOptions): Promise<void
     mkdirSync(dirname(join(source, path)), { recursive: true });
     writeFileSync(join(source, path), value);
   };
+  for (const card of configuration.print?.cards ?? []) {
+    const sides = [card.front, card.back].map((side) => {
+      const found = printed.get(side);
+      if (!found) throw new Error(`the card \`${card.folder}\` side \`${side}\` is not an asset on a print canvas`);
+      return found;
+    });
+    const [[front, canvasName, style], [back]] = sides as [[string, string, string], [string, string, string]];
+    const canvas = configuration.canvases.find(({ name }) => name === canvasName)!;
+    mkdirSync(join(source, card.folder), { recursive: true });
+    writeFileSync(
+      join(source, card.folder, "index.pdf"),
+      writePdf([front, back], pdfOptions(design, canvas, style, printImages)),
+    );
+  }
   for (const phrase of phrases) write(`${phrase.folder.join("/")}/index.txt`, phrase.value);
   write("text/separator/index.txt", ` ${separator} `);
   write("text/separator/index/index.txt", separator);
@@ -189,21 +226,36 @@ function printCanvas(design: BrandDesign, folder: string[]) {
   return undefined;
 }
 
-function pdfOptions(design: BrandDesign, canvas: NonNullable<ReturnType<typeof printCanvas>>, style: string) {
+/** What a print PDF of a color style on a print canvas is written with: its colors, its gradients' and its photos. */
+function pdfOptions(
+  design: BrandDesign,
+  canvas: CanvasSettings,
+  style: string,
+  images: Record<string, Uint8Array>,
+): PdfWriteOptions {
   const { configuration } = design;
   const print = configuration.print!;
   const settings = design.colorStyle(style);
+  const rgb = (hex: string) =>
+    [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)) as [number, number, number];
+  const stops = Object.entries(settings.gradients ?? {}).flatMap(([palette, gradient]) =>
+    gradient.stops.map(({ color, cmyk }, index) => {
+      if (!cmyk)
+        throw new Error(`the color style \`${style}\` has no CMYK color for the stop ${index} of \`${palette}\``);
+      return { rgb: rgb(color), cmyk };
+    }),
+  );
   return {
     canvas: { name: canvas.name, width: canvas.width, height: canvas.height, bleed: canvas.print!.bleed },
-    colors: configuration.palettes.map((palette) => {
-      const cmyk = settings.cmyk?.[palette];
-      if (!cmyk) throw new Error(`the color style \`${style}\` has no \`${palette}\` CMYK color`);
-      const hex = design.hex(style, palette);
-      return {
-        rgb: [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)) as [number, number, number],
-        cmyk,
-      };
-    }),
+    colors: [
+      ...configuration.palettes.map((palette) => {
+        const cmyk = settings.cmyk?.[palette];
+        if (!cmyk) throw new Error(`the color style \`${style}\` has no \`${palette}\` CMYK color`);
+        return { rgb: rgb(design.hex(style, palette)), cmyk };
+      }),
+      ...stops,
+    ],
+    ...(Object.keys(images).length && { images }),
     print: {
       outputConditionIdentifier: print.outputConditionIdentifier,
       outputCondition: print.outputCondition,

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 import { BrandDesign } from "@sharadox/brand-generator-web-library/brand-design";
 import { readConfiguration } from "@sharadox/brand-generator-web-library/configuration-read";
+import { mergeConfiguration } from "@sharadox/brand-generator-web-library/configuration-merge";
 import { readInput } from "@sharadox/brand-generator-web-library/input-read";
 import { generateIcon } from "@sharadox/brand-generator-web-library/icon-generate";
 import { DEFAULT_BACKGROUND } from "@sharadox/brand-generator-web-library/brand-generate/default-background";
@@ -42,4 +43,45 @@ test("rounds the icon's corners as the committed rounded icon", () => {
   expect(readXml(writeXml(design.resolve(document.tree, document.style)))).toEqual(
     readXml(fixture("rounded-black.svg")),
   );
+});
+
+test("draws the icon in every configured palette, the input's palette taken over by each", () => {
+  const plain = new BrandDesign({
+    ...design.configuration,
+    icon: { ...design.configuration.icon, palettes: ["brand", "foreground"], backgrounds: undefined },
+  });
+  const drawn = generateIcon(plain, icon, background);
+  const white = drawn.find(({ folder }) => folder.join("/") === "icon/square/black/foreground")!;
+  expect(writeXml(white.tree)).toContain(
+    'style="fill: {foreground}; fill-rule: evenodd; stroke: none; stroke-width: 0"',
+  );
+  expect(drawn.filter(({ folder }) => folder.length === 4)).toHaveLength(18);
+});
+
+test("paints a gradient icon across its whole box", () => {
+  const value = JSON.parse(
+    readFileSync(join(process.cwd(), "source/configuration-read/test-fixture/sharadox.json"), "utf8"),
+  ) as Record<string, unknown>;
+  const [black, white, ...rest] = value.colorStyles as Record<string, unknown>[];
+  const gold = {
+    angle: 90,
+    stops: [
+      { offset: 0, color: "#c9a24e" },
+      { offset: 1, color: "#f6e3a8" },
+    ],
+  };
+  const golden = new BrandDesign(
+    readConfiguration(
+      mergeConfiguration(value, {
+        colorStyles: [
+          mergeConfiguration(black, { gradients: { brand: gold } }),
+          mergeConfiguration(white, { gradients: { brand: gold } }),
+          ...rest,
+        ],
+        icon: { backgrounds: null },
+      }),
+    ),
+  );
+  const drawn = generateIcon(golden, icon, background);
+  expect(writeXml(drawn[0]!.tree)).toContain("fill: {brand 0 0 32 32}");
 });

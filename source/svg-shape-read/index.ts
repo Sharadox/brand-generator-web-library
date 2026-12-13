@@ -8,6 +8,8 @@ import type { SvgElement } from "@sharadox/brand-generator-web-library/svg-read/
 import type {
   Shape,
   ShapeFill,
+  ShapeGradient,
+  ShapeImage,
   ShapePaint,
   ShapeStroke,
 } from "@sharadox/brand-generator-web-library/svg-shape-read/type";
@@ -19,7 +21,7 @@ const f32 = Math.fround;
 /** The shapes usvg draws. */
 const SHAPES = new Set(["rect", "circle", "ellipse", "line", "path"]);
 /** The elements usvg draws that this port does not support. */
-const UNSUPPORTED = new Set(["use", "switch", "image", "text", "polyline", "polygon", "a"]);
+const UNSUPPORTED = new Set(["use", "switch", "text", "polyline", "polygon", "a"]);
 /** A number as svgtypes reads it. */
 const NUMBER = "[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?";
 /** The color black, opaque. */
@@ -34,7 +36,8 @@ const LENGTH = new RegExp(`^\\s*(${NUMBER})(%|em|ex|px|in|cm|mm|pt|pc)?\\s*$`);
  * nor a stroke, hidden ones.
  *
  * Supported: the root `svg` (with `viewBox`, `width`, `height`, `preserveAspectRatio`), `g`, `rect` (rounded too),
- * `circle`, `ellipse`, `line` and `path`; plain colors; lengths without a unit or in pixels.
+ * `circle`, `ellipse`, `line`, `path` and `image` (with an `href`); plain colors and linear gradients in user space;
+ * lengths without a unit or in pixels.
  *
  * @param svg - The SVG document.
  * @returns The shapes.
@@ -44,10 +47,10 @@ const LENGTH = new RegExp(`^\\s*(${NUMBER})(%|em|ex|px|in|cm|mm|pt|pc)?\\s*$`);
  * readSvgShapes('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><rect width="2" height="2" /></svg>');
  * // [{ path: { verbs: ["move", "line", "line", "line", "close"], … }, transform: IDENTITY, fill: { rgb: [0, 0, 0], … } }]
  */
-export function readSvgShapes(svg: string): Shape[] {
+export function readSvgShapes(svg: string): (Shape | ShapeImage)[] {
   const root = readSvg(svg);
   checkSupported(root);
-  const shapes: Shape[] = [];
+  const shapes: (Shape | ShapeImage)[] = [];
   if (root.attributes.get("display") === "none") {
     return shapes;
   }
@@ -166,13 +169,13 @@ function readAspectRatio(text: string): [string, boolean] {
 }
 
 /** usvg's `convert_element` and `convert_group`: an element and its children, into shapes. */
-function convertElement(element: SvgElement, parentTransform: Transform, shapes: Shape[]): void {
+function convertElement(element: SvgElement, parentTransform: Transform, shapes: (Shape | ShapeImage)[]): void {
   const name = element.name;
   const isRoot = element.parent === undefined;
   if (UNSUPPORTED.has(name) || (name === "svg" && !isRoot)) {
     throw new Error(`the element <${name}> is not supported`);
   }
-  if (!SHAPES.has(name) && name !== "g" && name !== "svg") {
+  if (!SHAPES.has(name) && name !== "g" && name !== "svg" && name !== "image") {
     return;
   }
   const transformText = element.attributes.get("transform");
@@ -185,6 +188,16 @@ function convertElement(element: SvgElement, parentTransform: Transform, shapes:
   if (name === "g" || name === "svg") {
     for (const child of element.children) {
       convertElement(child, absoluteTransform, shapes);
+    }
+    return;
+  }
+  if (name === "image") {
+    const href = element.attributes.get("href");
+    const [width, height] = [userLengthOf(element, "width"), userLengthOf(element, "height")];
+    if (href !== undefined && isValidLength(width) && isValidLength(height)) {
+      const [align, slice] = readAspectRatio(element.attributes.get("preserveAspectRatio") ?? "");
+      const [x, y] = [userLengthOf(element, "x"), userLengthOf(element, "y")];
+      shapes.push({ transform: absoluteTransform, image: { href, x, y, width, height, align, slice } });
     }
     return;
   }
@@ -297,7 +310,7 @@ function resolveRadii(element: SvgElement): [number, number] {
 }
 
 /** usvg's `convert_path`: a path with its fill and stroke, unless it is invisible. */
-function convertPath(element: SvgElement, path: PathData, transform: Transform, shapes: Shape[]): void {
+function convertPath(element: SvgElement, path: PathData, transform: Transform, shapes: (Shape | ShapeImage)[]): void {
   for (const name of ["marker-start", "marker-mid", "marker-end"]) {
     const value = findAttribute(element, name);
     if (value !== undefined && value.trim() !== "none") {
@@ -331,6 +344,7 @@ function resolveFill(element: SvgElement): ShapeFill | undefined {
     rgb: paint.rgb,
     opacity: f32(paint.opacity * findOpacity(element, "fill-opacity")),
     rule: rule === "evenodd" ? "evenodd" : "nonzero",
+    ...(paint.gradient && { gradient: paint.gradient }),
   };
 }
 
@@ -362,6 +376,7 @@ function resolveStroke(element: SvgElement): ShapeStroke | undefined {
     miterLimit: Math.max(miterLimit, 1),
     ...(dashArray && { dashArray }),
     dashOffset: resolveLength(element, "stroke-dashoffset", 0),
+    ...(paint.gradient && { gradient: paint.gradient }),
   };
 }
 
@@ -395,6 +410,11 @@ function readPaint(element: SvgElement, value: string, isFill: boolean): ShapePa
   if (text === "none") {
     return undefined;
   }
+  const url = /^url\(\s*#([^)\s]+)\s*\)$/.exec(text);
+  if (url) {
+    const gradient = readGradient(element, text, url[1]!);
+    return { rgb: gradient.stops[0]!.rgb, opacity: 1, gradient };
+  }
   if (text.startsWith("url(") || text === "context-fill" || text === "context-stroke") {
     throw new Error(`the paint \`${text}\` is not supported`);
   }
@@ -404,6 +424,48 @@ function readPaint(element: SvgElement, value: string, isFill: boolean): ShapePa
     return isFill ? { rgb: [0, 0, 0], opacity: 1 } : undefined;
   }
   return { rgb: [color[0], color[1], color[2]], opacity: f32(color[3] / 255) };
+}
+
+/** The element with an `id` in an element's document. */
+function findById(element: SvgElement, id: string): SvgElement | undefined {
+  let root = element;
+  while (root.parent !== undefined) root = root.parent;
+  const search = (node: SvgElement): SvgElement | undefined =>
+    node.attributes.get("id") === id ? node : node.children.map(search).find((found) => found !== undefined);
+  return search(root);
+}
+
+/** A linear gradient paint in user space (the only kind print draws), its line and its stops. */
+function readGradient(element: SvgElement, text: string, id: string): ShapeGradient {
+  const gradient = findById(element, id);
+  if (gradient === undefined) throw new Error(`the paint \`${text}\` is not found`);
+  if (gradient.name !== "linearGradient") throw new Error(`the paint \`${text}\` is not a linear gradient`);
+  if (gradient.attributes.get("gradientUnits") !== "userSpaceOnUse") {
+    throw new Error(`the gradient \`${id}\` needs \`gradientUnits="userSpaceOnUse"\``);
+  }
+  if (gradient.attributes.has("gradientTransform") || gradient.attributes.has("spreadMethod")) {
+    throw new Error(`the gradient \`${id}\` has a \`gradientTransform\` or \`spreadMethod\``);
+  }
+  const line = (["x1", "y1", "x2", "y2"] as const).map((name) => {
+    const length = readLength(gradient, name);
+    if (length === undefined) throw new Error(`the gradient \`${id}\` has no \`${name}\``);
+    return userLength(length);
+  }) as [number, number, number, number];
+  let previous = 0;
+  const stops = gradient.children
+    .filter(({ name }) => name === "stop")
+    .map((stop) => {
+      const offset = readOpacity(stop, "offset");
+      previous = Math.max(previous, stop.attributes.has("offset") ? offset : 0);
+      const color = readSvgColor(stop.attributes.get("stop-color") ?? "black") ?? BLACK;
+      return {
+        offset: previous,
+        rgb: [color[0], color[1], color[2]] as [number, number, number],
+        opacity: f32(readOpacity(stop, "stop-opacity") * f32(color[3] / 255)),
+      };
+    });
+  if (stops.length < 2) throw new Error(`the gradient \`${id}\` needs two stops`);
+  return { line, stops };
 }
 
 /** An inheritable presentation attribute: the element's own value, or its nearest ancestor's. */

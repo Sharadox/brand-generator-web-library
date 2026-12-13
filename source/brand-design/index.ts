@@ -2,6 +2,7 @@ import type {
   CanvasSettings,
   Configuration,
   ColorStyleSettings,
+  GradientSettings,
 } from "@sharadox/brand-generator-web-library/configuration/type";
 import type { Placement } from "@sharadox/brand-generator-web-library/brand-design/type";
 import type { XmlNode } from "@sharadox/brand-generator-web-library/xml-node/type";
@@ -53,12 +54,26 @@ export class BrandDesign {
     return this.configuration.colorStyles.filter((style) => style.light === undefined).map(({ name }) => name);
   }
 
-  /** The hex value of a palette in a color style (a light/dark style gives its dark style's). */
+  /**
+   * The hex value of a palette in a color style (a light/dark style gives its dark style's); `<palette>#<index>` is
+   * the color of a stop of the palette's gradient.
+   */
   hex(style: string, palette: string): string {
     const settings = this.colorStyle(this.dark(style));
-    const value = settings.colors?.[palette];
+    const [name, stop] = palette.split("#") as [string, string?];
+    const value = stop === undefined ? settings.colors?.[name] : settings.gradients?.[name]?.stops[Number(stop)]?.color;
     if (value === undefined) throw new Error(`the color style \`${settings.name}\` has no \`${palette}\``);
     return value;
+  }
+
+  /** A palette's gradient in a color style (a light/dark style gives its dark style's, the same shape as its light one). */
+  gradient(style: string, palette: string): GradientSettings | undefined {
+    return this.colorStyle(this.dark(style)).gradients?.[palette];
+  }
+
+  /** Whether any color style paints a palette with a gradient. */
+  hasGradient(palette: string): boolean {
+    return this.configuration.colorStyles.some((style) => style.gradients?.[palette] !== undefined);
   }
 
   /** The palette token used inside trees, `{palette}`. */
@@ -67,17 +82,47 @@ export class BrandDesign {
     return `{${palette}}`;
   }
 
-  /** The palette a token names, if it is one. */
-  paletteOfToken(value: string): string | undefined {
-    return this.configuration.palettes.find((palette) => `{${palette}}` === value);
+  /** A palette's paint over a box from the origin: a box token for a gradient palette, else its token. */
+  paint(palette: string, width: number, height: number): string {
+    if (!this.hasGradient(palette)) return this.token(palette);
+    return `{${palette} 0 0 ${writeNumber(width)} ${writeNumber(height)}}`;
   }
 
-  /** A copy of a tree with every palette token replaced by a color style's hex value. */
+  /** The token of the color of a palette's gradient stop, `{palette#index}`. */
+  stopToken(palette: string, index: number): string {
+    return `{${palette}#${index}}`;
+  }
+
+  /** The palette (or gradient stop, `palette#index`) a token names, if it is one. */
+  paletteOfToken(value: string): string | undefined {
+    const found = this.configuration.palettes.find((palette) => `{${palette}}` === value);
+    if (found !== undefined || !value.includes("#")) return found;
+    return this.#stops().find((stop) => `{${stop}}` === value);
+  }
+
+  /** Every gradient stop of every palette, as `palette#index` (the most stops any style gives it). */
+  #stops(): string[] {
+    const stops: string[] = [];
+    for (const style of this.configuration.colorStyles) {
+      for (const [palette, gradient] of Object.entries(style.gradients ?? {})) {
+        gradient.stops.forEach((_, index) => {
+          if (!stops.includes(`${palette}#${index}`)) stops.push(`${palette}#${index}`);
+        });
+      }
+    }
+    return stops;
+  }
+
+  /** A copy of a tree with every palette token (and gradient stop token) replaced by a color style's hex value. */
   resolve(tree: XmlNode, style: string): XmlNode {
+    const stops = this.#stops();
     return valuesMap(tree, (value) => {
       let result = value;
       for (const palette of this.configuration.palettes)
         result = result.replaceAll(`{${palette}}`, this.hex(style, palette));
+      for (const stop of stops) {
+        if (result.includes(`{${stop}}`)) result = result.replaceAll(`{${stop}}`, this.hex(style, stop));
+      }
       return result;
     });
   }

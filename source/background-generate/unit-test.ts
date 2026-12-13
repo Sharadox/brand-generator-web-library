@@ -4,6 +4,7 @@ import { expect, test } from "vitest";
 import type { Input } from "@sharadox/brand-generator-web-library/input-read/type";
 import { BrandDesign } from "@sharadox/brand-generator-web-library/brand-design";
 import { readConfiguration } from "@sharadox/brand-generator-web-library/configuration-read";
+import { mergeConfiguration } from "@sharadox/brand-generator-web-library/configuration-merge";
 import { readInput } from "@sharadox/brand-generator-web-library/input-read";
 import {
   compositionFolder,
@@ -125,4 +126,127 @@ test("names the folder of an asset added to the background", () => {
     "white",
     "background",
   ]);
+});
+
+/** Sharadox with photos on 1x1 (a shade and a line over it) and on a rounded 768x432, in black. */
+const photographed = new BrandDesign(
+  readConfiguration(
+    mergeConfiguration(design.configuration, {
+      canvases: [...design.configuration.canvases, { name: "768x432", width: 768, height: 432, radius: 36 }],
+      background: {
+        canvases: ["padded", "1x1", "768x432"],
+        photos: [
+          {
+            colorStyle: "black",
+            canvas: "1x1",
+            file: "a.jpg",
+            overlays: [
+              { palette: "background", opacity: 0.3 },
+              { palette: "brand", y: 1078, height: 2 },
+            ],
+          },
+          { colorStyle: "black", canvas: "768x432", file: "b.jpg" },
+        ],
+      },
+    }),
+  ),
+);
+const withPhotos: Input = {
+  ...background,
+  photos: new Map([
+    ["black 1x1", "data:image/jpeg;base64,AA=="],
+    ["black 768x432", "data:image/jpeg;base64,BB=="],
+  ]),
+};
+const image = (width: number, height: number, href: string) =>
+  element("image", [
+    ["x", "0"],
+    ["y", "0"],
+    ["width", String(width)],
+    ["height", String(height)],
+    ["preserveAspectRatio", "xMidYMid slice"],
+    ["href", href],
+    ["inkscape:label", "photo"],
+  ]);
+
+test("puts a color style's photo over the flat background, under its overlays, each painting its own box", () => {
+  const placed = placeBackground(photographed, withPhotos, "1x1", "square", 32, 32, "black");
+  expect(placed.index).toEqual([
+    rect(0, 0, 1080, 1080, 0, "background"),
+    element(
+      "g",
+      [["inkscape:label", "photo"]],
+      [
+        image(1080, 1080, "data:image/jpeg;base64,AA=="),
+        element("rect", [
+          ["x", "0"],
+          ["y", "0"],
+          ["width", "1080"],
+          ["height", "1080"],
+          ["rx", "0"],
+          ["ry", "0"],
+          ["style", "fill: {background 0 0 1080 1080}; fill-opacity: 0.3"],
+          ["inkscape:label", "overlay"],
+        ]),
+        element("rect", [
+          ["x", "0"],
+          ["y", "1078"],
+          ["width", "1080"],
+          ["height", "2"],
+          ["rx", "0"],
+          ["ry", "0"],
+          ["style", "fill: {brand 0 1078 1080 2}"],
+          ["inkscape:label", "overlay"],
+        ]),
+      ],
+    ),
+  ]);
+  // No photo in another color style, without a color style, or on another canvas.
+  expect(placeBackground(photographed, withPhotos, "1x1", "square", 32, 32, "white").index).toHaveLength(1);
+  expect(placeBackground(photographed, withPhotos, "1x1", "square", 32, 32).index).toHaveLength(1);
+  expect(placeBackground(photographed, withPhotos, "padded", "square", 32, 32, "black").index).toHaveLength(1);
+});
+
+test("rounds a canvas's corners, the photo clipped to them, transparent beyond", () => {
+  const placed = placeBackground(photographed, withPhotos, "768x432", "square", 32, 32, "black");
+  const clip = element(
+    "clipPath",
+    [["id", "corner-768x432"]],
+    [
+      element("rect", [
+        ["x", "0"],
+        ["y", "0"],
+        ["width", "768"],
+        ["height", "432"],
+        ["rx", "36"],
+        ["ry", "36"],
+      ]),
+    ],
+  );
+  expect(placed.index).toEqual([
+    rect(0, 0, 768, 432, 36, "background"),
+    element(
+      "g",
+      [
+        ["clip-path", "url(#corner-768x432)"],
+        ["inkscape:label", "photo"],
+      ],
+      [clip, image(768, 432, "data:image/jpeg;base64,BB==")],
+    ),
+  ]);
+  expect(placeBackground(photographed, withPhotos, "768x432", "square", 32, 32, "white").index).toEqual([
+    rect(0, 0, 768, 432, 36, "background"),
+  ]);
+});
+
+test("refuses a configured photo it was not given", () => {
+  expect(() => placeBackground(photographed, background, "1x1", "square", 32, 32, "black")).toThrow(
+    "the photo of `1x1` in `black` was not read",
+  );
+});
+
+test("generates the photographed backgrounds in their color styles", () => {
+  const documents = generateBackground(photographed, withPhotos);
+  const found = documents.find(({ folder }) => folder.join("/") === "background/1x1/square/black/background")!;
+  expect(found.tree.children[1]!.children[1]!.name).toBe("g");
 });

@@ -5,17 +5,19 @@ import { readXml } from "@sharadox/brand-generator-web-library/xml-read";
 import { formatFiles } from "@sharadox/brand-generator-web-library/svg-format";
 
 /**
- * A component's name from its folder under `source/`: every folder name in Pascal case, joined.
+ * A component's name from its folder under `source/`: every folder name in Pascal case, joined (after `Digit` when
+ * it starts with a digit, a digit character's folder).
  *
  * @example
  * componentName(["icon", "rounded", "inherit", "brand"]); // "IconRoundedInheritBrand"
  * componentName(["background", "16x9", "square", "black", "background"]); // "Background16x9SquareBlackBackground"
  */
 export function componentName(folder: string[]): string {
-  return folder
+  const name = folder
     .flatMap((part) => part.split("-"))
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join("");
+  return /^\p{Nd}/u.test(name) ? `Digit${name}` : name;
 }
 
 /** An SVG attribute as a React property name: `fill-rule` → `fillRule`; `xmlns` and `viewBox` as they are. */
@@ -42,7 +44,7 @@ function readRules(css: string): Map<string, Record<string, string>> {
 function select(root: XmlNode, selector: string): XmlNode {
   let node = root;
   for (const step of selector.split(" > ").slice(1)) {
-    const [, name, position] = /^([a-z]+)(?::first-of-type|:nth-of-type\((\d+)\))?$/.exec(step) ?? [];
+    const [, name, position] = /^([a-zA-Z]+)(?::first-of-type|:nth-of-type\((\d+)\))?$/.exec(step) ?? [];
     if (!name) throw new Error(`unsupported selector step \`${step}\``);
     const found = node.children.filter((child) => child.name === name)[Number(position ?? 1) - 1];
     if (!found) throw new Error(`no element for \`${selector}\``);
@@ -86,8 +88,9 @@ function jsx(node: XmlNode, colors: Map<XmlNode, Record<string, string>>, root: 
   }
   if (root) properties.push("{...named}", "{...properties}");
   const children = node.children.filter(({ name }) => name !== "style");
-  if (!children.length) return `<${node.name} ${properties.join(" ")} />`;
-  return `<${node.name} ${properties.join(" ")}>${children.map((child) => jsx(child, colors, false)).join("")}</${node.name}>`;
+  const opening = [node.name, ...properties].join(" ");
+  if (!children.length) return `<${opening} />`;
+  return `<${opening}>${children.map((child) => jsx(child, colors, false)).join("")}</${node.name}>`;
 }
 
 /**

@@ -5,6 +5,7 @@ import type { Configuration } from "@sharadox/brand-generator-web-library/config
 import {
   LOGOTYPE_DIRECTIONS,
   TEXT_DIRECTIONS,
+  logotypeList,
   readConfiguration,
 } from "@sharadox/brand-generator-web-library/configuration-read";
 import { mergeConfiguration } from "@sharadox/brand-generator-web-library/configuration-merge";
@@ -232,4 +233,233 @@ test("refuses unknown names in the logotype and the phrases added to it", () => 
   expect(read({ logotype: { cornerStyles: ["cut"] } })).toThrow("unknown corner style `cut`");
   expect(read({ logotype: { colorStyles: ["red"] } })).toThrow("unknown color style `red`");
   expect(read({ logotype: { backgrounds: { canvases: { "4x3": [] } } } })).toThrow("unknown canvas `4x3`");
+});
+
+/** Sharadox with every option Luis Pires Decor needs: gradients, photos, multi-line phrases, logotypes, cards. */
+const withOptions = (): Record<string, unknown> => {
+  const value = sharadox();
+  const [black, white, inherit] = value.colorStyles as Record<string, unknown>[];
+  const gradient = {
+    x1: 0,
+    y1: 0,
+    x2: 1,
+    y2: 1,
+    stops: [
+      { offset: 0, color: "#000000" },
+      { offset: 1, color: "#ffffff", opacity: 0.5, cmyk: [0, 0, 0, 0] },
+    ],
+  };
+  const phrases = value.phrases as Record<string, unknown>[];
+  return mergeConfiguration(value, {
+    colorStyles: [
+      mergeConfiguration(black, {
+        gradients: { brand: gradient, middleground: { angle: 115, stops: gradient.stops } },
+      }),
+      mergeConfiguration(white, {
+        gradients: { brand: gradient, middleground: { angle: 115, stops: gradient.stops } },
+      }),
+      inherit,
+    ],
+    typefaces: [
+      ...(value.typefaces as object[]),
+      { name: "serif", family: "Serif", file: "Serif-{weight}.ttf", style: "italic" },
+    ],
+    canvases: [...(value.canvases as object[]), { name: "768x432", width: 768, height: 432, radius: 36 }],
+    icon: { palettes: ["brand", "foreground"] },
+    background: {
+      photos: [
+        {
+          colorStyle: "black",
+          canvas: "1x1",
+          file: "background/photo/1x1.jpg",
+          overlays: [
+            { palette: "background", opacity: 0.3 },
+            { palette: "brand", y: 1078, height: 2 },
+          ],
+        },
+        {
+          colorStyle: "black",
+          canvas: "business-card",
+          file: "background/photo/card.jpg",
+          print: "background/photo/card-cmyk.jpg",
+        },
+      ],
+    },
+    phrases: [
+      ...phrases,
+      {
+        ...phrases[1],
+        name: "headline",
+        letterSpacing: 0.1,
+        lineHeight: 22,
+        align: "center",
+        lines: [
+          {
+            phrase: "name",
+            typeface: "serif",
+            weight: "text",
+            casing: "uppercase",
+            palette: "brand",
+            size: 0.5,
+            letterSpacing: 0.3,
+            lineHeight: 30,
+            gap: 4,
+          },
+          {},
+        ],
+      },
+    ],
+    logotype: [
+      value.logotype,
+      {
+        ...(value.logotype as object),
+        folder: "share-card",
+        phrase: "headline",
+        phrasePalette: "foreground",
+        phraseScale: 0.4,
+        placement: "icon",
+      },
+    ],
+    print: {
+      cards: [
+        {
+          folder: "business-card/square/black",
+          front: "icon/square/black/brand/add/background/business-card/square/black/background",
+          back: "name/left-to-right/sans-serif/emphasis/emphasis/black/brand/add/background/business-card/square/black/background",
+        },
+      ],
+    },
+  }) as Record<string, unknown>;
+};
+const readOptions = (patch: unknown) => () => readConfiguration(mergeConfiguration(withOptions(), patch));
+const optionStyle = (index: number, patch: unknown) => {
+  const styles = withOptions().colorStyles as object[];
+  return readOptions({
+    colorStyles: styles.map((style, at) => (at === index ? mergeConfiguration(style, patch) : style)),
+  });
+};
+const optionPhrase = (patch: unknown) => {
+  const phrases = withOptions().phrases as object[];
+  return readOptions({ phrases: [...phrases.slice(0, -1), mergeConfiguration(phrases.at(-1), patch)] });
+};
+const optionLogotype = (patch: unknown) => {
+  const [first, second] = withOptions().logotype as object[];
+  return readOptions({ logotype: [first, mergeConfiguration(second, patch)] });
+};
+const optionPhoto = (patch: unknown) => {
+  const [first, second] = (withOptions().background as { photos: object[] }).photos;
+  return readOptions({ background: { photos: [mergeConfiguration(first, patch), second] } });
+};
+
+test("reads every option: gradients, italic typefaces, rounded canvases, icon palettes, photos, lines, logotypes, cards", () => {
+  expect(readOptions({})).not.toThrow();
+  expect(optionPhrase({ align: null })).not.toThrow();
+  expect(logotypeList(readConfiguration(withOptions())).map(({ folder }) => folder)).toEqual([undefined, "share-card"]);
+  expect(logotypeList(readConfiguration(sharadox()))).toHaveLength(1);
+  expect(logotypeList(readConfiguration(mergeConfiguration(sharadox(), { logotype: null })))).toEqual([]);
+  expect(optionStyle(0, { gradients: null })).toThrow(
+    "the color styles `white` and `black` of `inherit` paint `brand` differently",
+  );
+});
+
+test("refuses a gradient without a line, with both forms, too few stops, stops out of order or for an unknown palette", () => {
+  const stops = [
+    { offset: 0, color: "#000000" },
+    { offset: 1, color: "#ffffff" },
+  ];
+  const both = (gradient: object) =>
+    optionStyle(0, { gradients: { brand: { x1: null, y1: null, x2: null, y2: null, ...gradient } } });
+  expect(both({ stops })).toThrow("the gradient of `brand` in `black` needs an angle or x1, y1, x2 and y2");
+  expect(both({ angle: 1, x1: 0, y1: 0, x2: 1, y2: 1, stops })).toThrow(
+    "the gradient of `brand` in `black` needs an angle or x1, y1, x2 and y2",
+  );
+  expect(both({ x1: 0, y1: 0, x2: 1, stops })).toThrow("needs an angle or x1, y1, x2 and y2");
+  expect(both({ angle: 0, stops: stops.slice(1) })).toThrow(
+    "the gradient of `brand` in `black` needs at least two stops in order, from 0 to 1",
+  );
+  expect(both({ angle: 0, stops: stops.toReversed() })).toThrow("needs at least two stops in order");
+  expect(both({ angle: 0, stops: [{ offset: -1, color: "#000000" }, ...stops] })).toThrow(
+    "needs at least two stops in order",
+  );
+  expect(both({ angle: 0, stops: [...stops, { offset: 2, color: "#000000" }] })).toThrow(
+    "needs at least two stops in order",
+  );
+  expect(optionStyle(0, { gradients: { ink: { angle: 0, stops } } })).toThrow("unknown palette `ink`");
+  expect(both({ angle: 0, stops })).toThrow(
+    "the color styles `white` and `black` of `inherit` paint `brand` differently",
+  );
+});
+
+test("refuses an unknown typeface style and a negative canvas radius", () => {
+  const typefaces = withOptions().typefaces as object[];
+  expect(
+    readOptions({ typefaces: [...typefaces, { name: "slanted", family: "A", file: "a", style: "oblique" }] }),
+  ).toThrow("unknown typeface style `oblique`");
+  const canvases = withOptions().canvases as object[];
+  expect(
+    readOptions({ canvases: [...canvases.slice(0, -1), { name: "768x432", width: 768, height: 432, radius: -1 }] }),
+  ).toThrow("the canvas `768x432` has a negative radius");
+});
+
+test("refuses unknown icon palettes", () => {
+  expect(readOptions({ icon: { palettes: ["accent"] } })).toThrow("unknown palette `accent`");
+});
+
+test("refuses photos in unknown or light/dark color styles, on unknown canvases, twice, or unfit for print", () => {
+  expect(optionPhoto({ colorStyle: "red" })).toThrow("unknown color style `red`");
+  expect(optionPhoto({ colorStyle: "inherit" })).toThrow(
+    "a photo needs a color style with colors of its own, not `inherit`",
+  );
+  expect(optionPhoto({ canvas: "4x3" })).toThrow("unknown canvas `4x3`");
+  expect(optionPhoto({ canvas: "business-card", print: "a.jpg", overlays: null })).toThrow(
+    "two photos for `business-card` in `black`",
+  );
+  expect(optionPhoto({ print: "a.jpg" })).toThrow("the photo of `1x1` is not printed: it has no `print` file");
+  expect(optionPhoto({ overlays: [{ palette: "ink" }] })).toThrow("unknown palette `ink`");
+  const photos = (withOptions().background as { photos: object[] }).photos;
+  expect(readOptions({ background: { photos: [photos[0], mergeConfiguration(photos[1], { print: null })] } })).toThrow(
+    "the photo of the print canvas `business-card` needs its `print` file",
+  );
+  expect(
+    readOptions({
+      background: { photos: [photos[0], mergeConfiguration(photos[1], { overlays: [{ palette: "background" }] })] },
+    }),
+  ).toThrow("print has no transparency: put the overlays of `business-card` into its photos");
+});
+
+test("refuses unknown names, unknown or nested references, an unknown alignment and other directions in lines", () => {
+  expect(optionPhrase({ align: "justify" })).toThrow("unknown line alignment `justify`");
+  expect(optionPhrase({ directions: ["top-to-bottom"] })).toThrow(
+    "the phrase `headline` has lines: left to right only",
+  );
+  expect(optionPhrase({ labeled: (sharadox().phrases as { labeled?: object }[]).at(-1)!.labeled })).toThrow(
+    "the phrase `headline` has lines: it can't be labeled",
+  );
+  const line = (patch: object) => optionPhrase({ lines: [patch] });
+  expect(line({ typeface: "script" })).toThrow("unknown typeface `script`");
+  expect(line({ weight: "bold" })).toThrow("unknown weight `bold`");
+  expect(line({ casing: "title" })).toThrow("unknown casing `title`");
+  expect(line({ palette: "ink" })).toThrow("unknown palette `ink`");
+  expect(line({ phrase: "slogan" })).toThrow("unknown phrase `slogan`");
+  expect(line({ phrase: "headline" })).toThrow("the phrase `headline` can't take its lines from `headline`");
+  const phrases = withOptions().phrases as object[];
+  expect(
+    readOptions({
+      phrases: [...phrases, mergeConfiguration(phrases.at(-1), { name: "nested", lines: [{ phrase: "headline" }] })],
+    }),
+  ).toThrow("the phrase `nested` can't take its lines from `headline`");
+});
+
+test("refuses logotypes with the same folder, a folder that is not kebab-case, an unknown placement or palette", () => {
+  expect(optionLogotype({ folder: null })).toThrow("two logotypes are written to `logotype`");
+  expect(optionLogotype({ folder: "Share" })).toThrow("a logotype folder is kebab-case: `Share`");
+  expect(optionLogotype({ placement: "corner" })).toThrow("unknown logotype placement `corner`");
+  expect(optionLogotype({ phrasePalette: "ink" })).toThrow("unknown palette `ink`");
+  expect(optionLogotype({ phrase: "slogan" })).toThrow("unknown phrase `slogan`");
+});
+
+test("refuses a card folder that is not kebab-case folders", () => {
+  expect(readOptions({ print: { cards: [{ folder: "Card", front: "a", back: "b" }] } })).toThrow(
+    "a card folder is kebab-case folders: `Card`",
+  );
 });

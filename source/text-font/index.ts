@@ -57,10 +57,14 @@ export class TextFont {
     return this.#shape(text, []).infos.length !== [...text].length;
   }
 
-  /** The text shaped without ligatures: each glyph with ink, its outline and exact ink extents. */
-  layout(text: string): Layout {
+  /**
+   * The text shaped without ligatures: each glyph with ink, its outline and exact ink extents; `letterSpacing` (in em)
+   * is added after every character, as CSS does.
+   */
+  layout(text: string, letterSpacing = 0): Layout {
     const { infos, positions } = this.#shape(text, ["-liga", "-clig", "-dlig"]);
     const scale = this.#scale;
+    const spacing = (letterSpacing * FONT_SIZE) / scale;
     let pen = 0;
     let start: number | undefined;
     let end = 0;
@@ -70,7 +74,7 @@ export class TextFont {
       const character = String.fromCodePoint(text.codePointAt(info.cluster)!);
       const contours = this.#contours(info.codepoint);
       const origin = pen + place.xOffset;
-      pen += place.xAdvance;
+      pen += place.xAdvance + spacing;
       const extent = inkExtent(contours);
       if (!extent) return;
       const [minimum, maximum] = extent;

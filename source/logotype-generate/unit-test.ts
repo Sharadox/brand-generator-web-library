@@ -6,18 +6,21 @@ import type { DrawnPhrase } from "@sharadox/brand-generator-web-library/logotype
 import type { XmlNode } from "@sharadox/brand-generator-web-library/xml-node/type";
 import { BrandDesign } from "@sharadox/brand-generator-web-library/brand-design";
 import { readConfiguration } from "@sharadox/brand-generator-web-library/configuration-read";
+import { mergeConfiguration } from "@sharadox/brand-generator-web-library/configuration-merge";
 import { readInput } from "@sharadox/brand-generator-web-library/input-read";
 import { generateLogotype, selects } from "@sharadox/brand-generator-web-library/logotype-generate";
 import { TextFont } from "@sharadox/brand-generator-web-library/text-font";
 import { applyCasing, placedGuides, placeText, writeText } from "@sharadox/brand-generator-web-library/text-write";
+import { specifyLines, writeLines } from "@sharadox/brand-generator-web-library/line-write";
 import { DEFAULT_BACKGROUND } from "@sharadox/brand-generator-web-library/brand-generate/default-background";
 import { readXml } from "@sharadox/brand-generator-web-library/xml-read";
 import { writeXml } from "@sharadox/brand-generator-web-library/xml-write";
+import { writeNumber } from "@sharadox/brand-generator-web-library/number-write";
 
 const read = (path: string) => readFileSync(join(process.cwd(), "source", path), "utf8");
 const design = new BrandDesign(readConfiguration(JSON.parse(read("configuration-read/test-fixture/sharadox.json"))));
 const { configuration } = design;
-const logotype = configuration.logotype!;
+const logotype = configuration.logotype as LogotypeSettings;
 const font = new TextFont(join(process.cwd(), "source/text-font/test-fixture/Geist-SemiBold.otf"));
 const icon = readInput(design, read("icon-generate/test-fixture/input.svg"), configuration.icon.palette);
 const background = readInput(design, DEFAULT_BACKGROUND, configuration.background.palette);
@@ -196,4 +199,149 @@ test("selects an added phrase's variants by name, then by each listed font and p
 
 test("adds no phrase to a logotype without phrases to add", () => {
   expect(generateLogotype(design, only(undefined), drawn, icon, background)).toHaveLength(3);
+});
+
+/** A two-line phrase as the text generator draws it: its lines redrawn for any alignment and palette. */
+function drawLines(): DrawnPhrase {
+  const settings = { ...description, name: "headline", lineHeight: 22 } as PhraseSettings;
+  const specified = specifyLines(
+    [
+      { text: "Made by Hand", style: {} },
+      { text: "Made to Measure", style: { palette: "middleground" } },
+    ],
+    settings,
+    { typeface: "sans-serif", weight: "text", casing: "text", palette: "foreground" },
+  );
+  const lines = (align: string, palette: string) =>
+    writeLines(
+      design,
+      specified.map((line) => ({ ...line, palette: line.palette === "foreground" ? palette : line.palette })),
+      { typeface: "sans-serif", weight: "text", casing: "text", palette },
+      () => font,
+      "headline",
+      align,
+    );
+  const first = lines("start", "foreground");
+  return {
+    settings,
+    item: ["english"],
+    direction: "left-to-right",
+    fonts: ["sans-serif", "text", "text"],
+    width: first.width,
+    height: first.height,
+    template: first.template,
+    index: first.index,
+    inset: first.inset,
+    lines,
+  };
+}
+
+test("writes a logotype to its own folder, its phrase scaled in its own palette, its lines toward the icon", () => {
+  const headline = drawLines();
+  const settings: LogotypeSettings = {
+    ...only([], ["left-to-right", "right-to-left", "top-to-bottom", "bottom-to-top"]),
+    folder: "share-card",
+    phrase: "headline",
+    phrasePalette: "foreground",
+    phraseScale: 0.5,
+  };
+  const documents = generateLogotype(design, settings, [headline], icon, background);
+  const layer = (direction: string) =>
+    indexLayer(`share-card/${direction}/english/left-to-right/sans-serif/text/text/square/black/brand`, documents);
+  const left = layer("left-to-right");
+  expect(left.attributes[0]![1]).toContain("fill: {foreground}");
+  const [phrase, mark] = left.children;
+  expect(phrase!.attributes[0]![1]).toMatch(/^translate\(40 [\d.]+\) scale\(0.5\)$/);
+  expect(mark!.attributes.find(([key]) => key === "style")).toEqual(["style", "fill: {brand}; fill-rule: evenodd"]);
+  // Lines line up at the start beside the icon, at the end before it, centered above or below it.
+  const second = (direction: string) => layer(direction).children[0]!.children[1]!.attributes[0]![1];
+  expect(second("left-to-right")).toBe("translate(0 22)");
+  const first = (direction: string) => layer(direction).children[0]!.children[0]!.attributes[0]![1];
+  expect(first("left-to-right")).toBe("translate(0 0)");
+  expect(first("right-to-left")).toMatch(/^translate\([1-9][\d.]* 0\)$/);
+  expect(second("top-to-bottom")).toBe(second("bottom-to-top"));
+  const height = find(
+    `share-card/top-to-bottom/english/left-to-right/sans-serif/text/text/square/black/brand`,
+    documents,
+  ).height;
+  expect(height).toBeCloseTo(32 + 8 - 4 + headline.height * 0.5, 9);
+  const template = find(
+    `share-card/left-to-right/english/left-to-right/sans-serif/text/text/square/black/brand/template`,
+    documents,
+  ).tree.children[2]!;
+  expect(template.children[0]!.attributes[1]).toEqual(["style", "stroke-width: 0.1"]);
+});
+
+test("places a logotype on canvases by its icon's size when asked", () => {
+  const settings: LogotypeSettings = {
+    ...only([]),
+    placement: "icon",
+    backgrounds: { cornerStyles: ["square"], canvases: { "1x1": ["black"] } },
+  };
+  const short = { ...sharadox, width: 20 };
+  const documents = generateLogotype(design, settings, [short], icon, background);
+  const layer = indexLayer(`${plain}/square/black/brand/add/background/1x1/square/black/background`, documents);
+  expect(layer.children[1]!.attributes[0]![1]).toMatch(/scale\(16.875\)$/);
+});
+
+test("paints a gradient icon across its own box in a logotype", () => {
+  const value = JSON.parse(read("configuration-read/test-fixture/sharadox.json")) as Record<string, unknown>;
+  const [black, white, ...rest] = value.colorStyles as Record<string, unknown>[];
+  const gold = {
+    angle: 90,
+    stops: [
+      { offset: 0, color: "#c9a24e" },
+      { offset: 1, color: "#f6e3a8" },
+    ],
+  };
+  const golden = new BrandDesign(
+    readConfiguration(
+      mergeConfiguration(value, {
+        colorStyles: [
+          mergeConfiguration(black, { gradients: { brand: gold } }),
+          mergeConfiguration(white, { gradients: { brand: gold } }),
+          ...rest,
+        ],
+      }),
+    ),
+  );
+  const documents = generateLogotype(
+    golden,
+    { ...only([]), phrasePalette: "foreground" },
+    [sharadox],
+    icon,
+    background,
+  );
+  const mark = indexLayer(`${plain}/square/black/brand`, documents).children[1]!;
+  expect(mark.attributes.find(([key]) => key === "style")![1]).toContain("fill: {brand 0 0 32 32}");
+});
+
+test("paints a phrase in a gradient palette across the phrase, added or not", () => {
+  const value = JSON.parse(read("configuration-read/test-fixture/sharadox.json")) as Record<string, unknown>;
+  const [black, white, ...rest] = value.colorStyles as Record<string, unknown>[];
+  const gold = {
+    angle: 90,
+    stops: [
+      { offset: 0, color: "#c9a24e" },
+      { offset: 1, color: "#f6e3a8" },
+    ],
+  };
+  const golden = new BrandDesign(
+    readConfiguration(
+      mergeConfiguration(value, {
+        colorStyles: [
+          mergeConfiguration(black, { gradients: { brand: gold, middleground: gold } }),
+          mergeConfiguration(white, { gradients: { brand: gold, middleground: gold } }),
+          ...rest,
+        ],
+      }),
+    ),
+  );
+  const documents = generateLogotype(golden, only(["description"]), drawn, icon, background);
+  const layer = indexLayer(`${plain}/square/black/brand`, documents);
+  expect(layer.attributes[0]![1]).toContain(`fill: {brand 0 0 ${writeNumber(sharadox.width)} 32}`);
+  const added = documents.find(({ folder }) =>
+    folder.join("/").endsWith("/add/description/english/left-to-right/sans-serif/text/uppercase/black/middleground"),
+  )!;
+  expect(writeXml(added.tree)).toContain("fill: {middleground 0 0 ");
 });

@@ -201,7 +201,15 @@ export function generateQrCodes(
           const folder = [name, assets.folder, kind, corner, style, palette];
           result.push(...writeDocuments(design, folder, style, layers, assets.exports));
           for (const [backgroundCorner, canvas] of selectCompositions(design, assets.backgrounds, corner, style)) {
-            const onBackground = composeAsset(design, layers, assets.folder, background, canvas, backgroundCorner);
+            const onBackground = composeAsset(
+              design,
+              layers,
+              assets.folder,
+              background,
+              canvas,
+              backgroundCorner,
+              style,
+            );
             result.push(
               ...writeDocuments(
                 design,
@@ -362,7 +370,12 @@ export function generateLabels(
   for (const corner of Object.keys(settings.radii).sort()) {
     const radius = settings.radii[corner]!;
     for (const phrasePalette of phrase.palettes) {
-      const phraseStyle = textLayerStyle(design, phrase.fonts[0], phrase.fonts[1], phrasePalette);
+      const phraseStyle = textLayerStyle(design, phrase.fonts[0], phrase.fonts[1], phrasePalette).map(
+        ([key, value]): [string, string] => [
+          key,
+          key === "fill" ? design.paint(phrasePalette, phrase.layout.width, LINE_HEIGHT) : value,
+        ],
+      );
       let textStyle = textLayerStyle(design, settings.typeface, settings.weight, palette).filter(
         ([key, value]) =>
           key.startsWith("font-") || (key === "fill" && !phraseStyle.some((other) => same(other, [key, value]))),
@@ -481,7 +494,15 @@ export function generateLabels(
         ];
         result.push(...writeDocuments(design, folder, style, layers, settings.exports));
         for (const [backgroundCorner, canvas] of selectCompositions(design, settings.backgrounds, corner, style)) {
-          const onBackground = composeAsset(design, layers, settings.folder, background, canvas, backgroundCorner);
+          const onBackground = composeAsset(
+            design,
+            layers,
+            settings.folder,
+            background,
+            canvas,
+            backgroundCorner,
+            style,
+          );
           result.push(
             ...writeDocuments(
               design,

@@ -278,3 +278,40 @@ test("selects an element by its type and position when it needs its own color", 
   expect(root.children[1]!.attributes).toEqual([]);
   expect(root.children[1]!.children[0]!.attributes).toEqual([]);
 });
+
+test("keeps the paint servers' <defs> first, lifting a lone artwork layer past it; stop colors follow the system", () => {
+  const gradient = element(
+    "linearGradient",
+    [["id", "brand-inherit"]],
+    [
+      element("stop", [
+        ["offset", "0"],
+        ["stop-color", "{brand}"],
+      ]),
+      element("stop", [
+        ["offset", "1"],
+        ["stop-color", "{foreground}"],
+      ]),
+    ],
+  );
+  const tree = element("svg", ROOT, [
+    element("defs", [], [gradient]),
+    element(
+      "g",
+      [
+        ["style", "fill: url(#brand-inherit)"],
+        ["inkscape:label", "index"],
+      ],
+      [element("path", [["d", "M 0 0"]])],
+    ),
+  ]);
+  const converted = convertProduction(design, tree, "inherit");
+  expect(converted.attributes.at(-1)).toEqual(["fill", "url(#brand-inherit)"]);
+  expect(converted.children.map(({ name }) => name)).toEqual(["style", "defs", "path"]);
+  expect(converted.children[0]!.text).toContain(
+    ":root > defs > linearGradient > stop:first-of-type { stop-color: rgb(0 0 0); }",
+  );
+  expect(converted.children[0]!.text).toContain(
+    ":root > defs > linearGradient > stop:nth-of-type(2) { stop-color: rgb(255 255 255); }",
+  );
+});

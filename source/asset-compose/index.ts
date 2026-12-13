@@ -49,10 +49,12 @@ export function selectCompositions(
  * Adds an asset to the background on a canvas (`add/background/…`): the background fitted to the canvas, the asset
  * placed by its spaced part (its insets skipped), its layer style the composition's, its guides before the
  * background's. On a print canvas the asset must stay in the safe area, translucent colors become the canvas's
- * translucent palette, and the cut line and safe area join the guides.
+ * translucent palette, and the cut line and safe area join the guides. An asset with a `fit` size is scaled as that
+ * size would be, then centered (it must fit on the canvas). In a color style (`style`) with a photo on the canvas,
+ * the photo comes with the background.
  *
  * @example
- * const onBackground = composeAsset(design, icon, "icon", background, "1x1", "square");
+ * const onBackground = composeAsset(design, icon, "icon", background, "1x1", "square", "black");
  */
 export function composeAsset(
   design: BrandDesign,
@@ -61,11 +63,17 @@ export function composeAsset(
   background: Input,
   canvas: string,
   corner: string,
+  style?: string,
 ): Layers {
   const [top, bottom] = asset.inset;
   const spaced = asset.height - top - bottom;
-  const base = placeBackground(design, background, canvas, corner, asset.width, spaced);
-  const placement = design.canvasPlacement(canvas, asset.width, spaced);
+  const base = placeBackground(design, background, canvas, corner, asset.width, spaced, style);
+  let placement = design.canvasPlacement(canvas, asset.width, spaced);
+  if (asset.fit && design.canvas(canvas)) {
+    const { scale } = design.canvasPlacement(canvas, asset.fit[0], asset.fit[1]);
+    placement = { x: (base.width - asset.width * scale) / 2, y: (base.height - spaced * scale) / 2, scale };
+    if (placement.x < 0 || placement.y < 0) throw new Error(`the ${label} does not fit on \`${canvas}\``);
+  }
   const transform = writeTransform({ ...placement, y: placement.y - top * placement.scale });
   const scaled = placement.scale !== 1;
   const print = design.canvas(canvas)?.print;
