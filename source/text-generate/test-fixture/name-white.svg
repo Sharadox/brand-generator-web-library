@@ -1,0 +1,137 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 98.406 32"
+  xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+  xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+>
+  <sodipodi:namedview
+    guidecolor="#00ffff"
+    guideopacity="1"
+    guidehicolor="#00ffff"
+    guidehiopacity="1"
+    showgrid="true"
+    pagecolor="#ffffff"
+    bordercolor="#00ffff"
+    borderopacity="1"
+    borderlayer="true"
+    showborder="true"
+    inkscape:document-units="px"
+    inkscape:deskcolor="#ffffff"
+    inkscape:pagecheckerboard="0"
+    inkscape:pageopacity="0"
+    inkscape:showpageshadow="0"
+    inkscape:export-bgcolor="#00000000"
+    inkscape:current-layer="index"
+  >
+    <inkscape:grid
+      units="px"
+      originx="0"
+      originy="0"
+      spacingx="1"
+      spacingy="1"
+      color="#000000"
+      opacity="0.15"
+      empspacing="8"
+      empcolor="#000000"
+      empopacity="0.3"
+      enabled="true"
+      visible="true"
+    />
+  </sodipodi:namedview>
+  <g
+    style="font-family: Geist; font-weight: 600; font-size: 22px; fill: #000000; stroke: none; stroke-width: 0"
+    inkscape:groupmode="layer"
+    inkscape:label="index"
+    inkscape:highlight-color="#000000"
+  >
+    <g style="display: none" inkscape:label="name">
+      <g transform="translate(86.614 0)" inkscape:label="x">
+        <path
+          d="M 0 24 L 3.124 24 L 5.94 19.776 L 8.734 24 L 11.792 24 L 7.59 18.038 L 11.638 12.252 L 8.536 12.252 L 5.896 16.256 L 3.212 12.252 L 0.154 12.252 L 4.224 18.016 Z"
+          style="display: none"
+          inkscape:label="x"
+        />
+        <text x="-1.012" y="24" inkscape:label="x">x</text>
+      </g>
+      <g transform="translate(74.492 0)" inkscape:label="o">
+        <path
+          d="M 5.786 24.264 C 9.262 24.264 11.55 21.844 11.55 18.126 C 11.55 14.408 9.262 11.988 5.786 11.988 C 2.288 11.988 0 14.408 0 18.126 C 0 21.844 2.288 24.264 5.786 24.264 Z M 5.786 21.976 C 3.96 21.976 2.926 20.568 2.926 18.126 C 2.926 15.706 3.96 14.276 5.786 14.276 C 7.59 14.276 8.624 15.706 8.624 18.126 C 8.624 20.568 7.59 21.976 5.786 21.976 Z"
+          style="display: none"
+          inkscape:label="o"
+        />
+        <text x="-0.858" y="24" inkscape:label="o">o</text>
+      </g>
+      <g transform="translate(61.05 0)" inkscape:label="d">
+        <path
+          d="M 4.862 24.264 C 6.49 24.264 7.854 23.516 8.514 22.262 L 8.58 24 L 11.264 24 L 11.264 8.38 L 8.448 8.38 L 8.448 13.924 C 7.81 12.714 6.512 11.988 4.862 11.988 C 1.914 11.988 0 14.364 0 18.126 C 0 21.888 1.87 24.264 4.862 24.264 Z M 5.72 21.976 C 4.026 21.976 2.926 20.48 2.926 18.126 C 2.926 15.728 4.004 14.276 5.72 14.276 C 7.48 14.276 8.448 15.618 8.448 18.126 C 8.448 20.612 7.458 21.976 5.72 21.976 Z"
+          style="display: none"
+          inkscape:label="d"
+        />
+        <text x="-0.858" y="24" inkscape:label="d">d</text>
+      </g>
+      <g transform="translate(48.466 0)" inkscape:label="a">
+        <path
+          d="M 4.092 24.264 C 6.006 24.264 7.502 23.45 8.096 22.196 L 8.096 22.218 C 8.338 23.648 9.284 24.088 10.538 24.088 C 10.934 24.088 11.374 24.044 11.572 24 L 11.572 21.954 L 11.198 21.954 C 10.758 21.954 10.538 21.778 10.538 21.14 L 10.538 16.872 C 10.538 13.748 8.8 11.988 5.456 11.988 C 2.552 11.988 0.66 13.396 0.198 15.86 L 3.058 15.992 C 3.322 14.804 4.092 14.166 5.456 14.166 C 6.952 14.166 7.722 15.024 7.722 16.674 L 3.828 17.444 C 1.254 17.95 0 19.028 0 21.052 C 0 23.098 1.628 24.264 4.092 24.264 Z M 4.664 22.218 C 3.542 22.218 2.926 21.712 2.926 20.788 C 2.926 19.974 3.432 19.446 4.686 19.204 L 7.722 18.588 L 7.722 19.248 C 7.722 21.03 6.534 22.218 4.664 22.218 Z"
+          style="display: none"
+          inkscape:label="a"
+        />
+        <text x="-0.858" y="24" inkscape:label="a">a</text>
+      </g>
+      <g transform="translate(40.942 0)" inkscape:label="r">
+        <path
+          d="M 0 24 L 2.816 24 L 2.816 17.224 C 2.816 15.42 3.696 14.672 5.5 14.672 L 6.6 14.672 L 6.6 12.252 L 5.522 12.252 C 4.07 12.252 3.168 12.956 2.706 14.54 L 2.64 12.252 L 0 12.252 Z"
+          style="display: none"
+          inkscape:label="r"
+        />
+        <text x="-1.54" y="24" inkscape:label="r">r</text>
+      </g>
+      <g transform="translate(27.544 0)" inkscape:label="a">
+        <path
+          d="M 4.092 24.264 C 6.006 24.264 7.502 23.45 8.096 22.196 L 8.096 22.218 C 8.338 23.648 9.284 24.088 10.538 24.088 C 10.934 24.088 11.374 24.044 11.572 24 L 11.572 21.954 L 11.198 21.954 C 10.758 21.954 10.538 21.778 10.538 21.14 L 10.538 16.872 C 10.538 13.748 8.8 11.988 5.456 11.988 C 2.552 11.988 0.66 13.396 0.198 15.86 L 3.058 15.992 C 3.322 14.804 4.092 14.166 5.456 14.166 C 6.952 14.166 7.722 15.024 7.722 16.674 L 3.828 17.444 C 1.254 17.95 0 19.028 0 21.052 C 0 23.098 1.628 24.264 4.092 24.264 Z M 4.664 22.218 C 3.542 22.218 2.926 21.712 2.926 20.788 C 2.926 19.974 3.432 19.446 4.686 19.204 L 7.722 18.588 L 7.722 19.248 C 7.722 21.03 6.534 22.218 4.664 22.218 Z"
+          style="display: none"
+          inkscape:label="a"
+        />
+        <text x="-0.858" y="24" inkscape:label="a">a</text>
+      </g>
+      <g transform="translate(15.268 0)" inkscape:label="h">
+        <path
+          d="M 0 24 L 2.816 24 L 2.816 17.202 C 2.816 15.288 3.784 14.276 5.324 14.276 C 6.688 14.276 7.326 15.222 7.326 17.136 L 7.326 24 L 10.142 24 L 10.142 16.454 C 10.142 13.836 8.756 11.988 6.16 11.988 C 4.708 11.988 3.454 12.582 2.816 13.814 L 2.816 8.38 L 0 8.38 Z"
+          style="display: none"
+          inkscape:label="h"
+        />
+        <text x="-1.54" y="24" inkscape:label="h">h</text>
+      </g>
+      <g inkscape:label="S">
+        <path
+          d="M 6.49 24.352 C 10.032 24.352 12.364 22.57 12.364 19.71 C 12.364 17.378 10.956 15.838 6.754 14.936 C 3.96 14.298 3.234 13.814 3.234 12.538 C 3.234 11.328 4.246 10.492 5.896 10.492 C 7.876 10.492 8.998 11.658 9.196 13.352 L 12.078 13.22 C 11.726 10.206 9.68 8.028 5.94 8.028 C 2.442 8.028 0.308 9.92 0.308 12.648 C 0.308 15.2 1.76 16.3 5.632 17.18 C 8.822 17.928 9.438 18.654 9.438 19.864 C 9.438 21.206 8.382 21.888 6.534 21.888 C 4.378 21.888 3.168 20.766 2.904 18.742 L 0 18.918 C 0.242 22.174 2.618 24.352 6.49 24.352 Z"
+          style="display: none"
+          inkscape:label="S"
+        />
+        <text x="-1.166" y="24" inkscape:label="S">S</text>
+      </g>
+    </g>
+    <text x="-1.166" y="24" inkscape:label="name">Sharadox</text>
+  </g>
+  <g
+    style="display: none; fill: none; stroke: #00ffff; stroke-width: 0.05"
+    inkscape:label="template"
+    inkscape:highlight-color="#00ffff"
+    sodipodi:insensitive="true"
+  >
+    <g inkscape:label="line">
+      <g inkscape:label="horizontal-down">
+        <line x1="0" y1="24" x2="98.406" y2="24" style="display: none" inkscape:label="index" />
+        <path d="M 0 24 L 98.406 24" inkscape:label="index" />
+      </g>
+      <g inkscape:label="horizontal-center">
+        <line x1="0" y1="16" x2="98.406" y2="16" style="display: none" inkscape:label="index" />
+        <path d="M 0 16 L 98.406 16" inkscape:label="index" />
+      </g>
+      <g inkscape:label="horizontal-up">
+        <line x1="0" y1="8" x2="98.406" y2="8" style="display: none" inkscape:label="index" />
+        <path d="M 0 8 L 98.406 8" inkscape:label="index" />
+      </g>
+    </g>
+    <rect x="0" y="0" width="98.406" height="32" rx="0" ry="0" inkscape:label="border" />
+  </g>
+</svg>
