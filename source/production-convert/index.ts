@@ -37,12 +37,14 @@ export function convertProduction(design: BrandDesign, tree: XmlNode, style: str
   return root;
 }
 
-/** A lone `index` or `template` group is not needed: its attributes move up to `<svg>`. */
+/** A lone `index` or `template` group is not needed: its attributes move up to `<svg>` (after any `<defs>`). */
 function liftSingleGroup(root: XmlNode): void {
-  const [group] = root.children;
-  if (root.children.length === 1 && group!.name === "g") {
+  const definitions = root.children.filter(({ name }) => name === "defs");
+  const groups = root.children.filter(({ name }) => name !== "defs");
+  const [group] = groups;
+  if (groups.length === 1 && group!.name === "g") {
     root.attributes.push(...group!.attributes);
-    root.children = group!.children;
+    root.children = [...definitions, ...group!.children];
   }
 }
 

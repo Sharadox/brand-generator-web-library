@@ -12,6 +12,14 @@ test("lays out a text glyph by glyph from the first ink to the last, skipping gl
   expect(font.layout("").width).toBe(0);
 });
 
+test("spaces letters by a share of the font size, as CSS letter-spacing, the ink still measured", () => {
+  const [, plain] = font.layout("a b").glyphs;
+  const spaced = font.layout("a b", 0.5);
+  // Two advances (the space's and the a's) each grow by half the font size (22).
+  expect(spaced.glyphs[1]!.position).toBeCloseTo(plain!.position + 22, 9);
+  expect(spaced.width).toBeCloseTo(spaced.glyphs[1]!.position + spaced.glyphs[1]!.inkWidth, 12);
+});
+
 test("draws a glyph as absolute commands with its ink at x = 0 and the baseline at y = 24", () => {
   const [glyph] = font.layout("S").glyphs;
   expect(glyph!.path).toMatch(/^M 6\.49 24\.352 (L|Q) /);

@@ -5,6 +5,7 @@ import type { Layers } from "@sharadox/brand-generator-web-library/asset-documen
 import type { Backgrounds } from "@sharadox/brand-generator-web-library/configuration/type";
 import { BrandDesign } from "@sharadox/brand-generator-web-library/brand-design";
 import { readConfiguration } from "@sharadox/brand-generator-web-library/configuration-read";
+import { mergeConfiguration } from "@sharadox/brand-generator-web-library/configuration-merge";
 import { findInput, readInput } from "@sharadox/brand-generator-web-library/input-read";
 import { composeAsset, placed, selectCompositions, styled } from "@sharadox/brand-generator-web-library/asset-compose";
 import { attributeOf, element } from "@sharadox/brand-generator-web-library/xml-node";
@@ -296,4 +297,46 @@ test("adds style properties to the style, before the first prefixed attribute, o
     ["inkscape:label", "a"],
     ["sodipodi:role", "b"],
   ]);
+});
+
+test("places an asset fitted by another size: scaled as that size would be, then centered, and refuses one too big", () => {
+  const composed = composeAsset(
+    design,
+    { ...wide([element("path", [])]), fit: [32, 32] },
+    "logotype",
+    background,
+    "1x1",
+    "square",
+  );
+  expect(composed.index[1]!.attributes[0]).toEqual(["transform", "translate(33.75 455.625) scale(16.875)"]);
+  const padded = composeAsset(
+    design,
+    { ...wide([element("path", [])]), fit: [32, 32] },
+    "logotype",
+    background,
+    "padded",
+    "square",
+  );
+  expect(padded.index[1]!.attributes[0]).toEqual(["transform", "translate(16 16)"]);
+  expect(() =>
+    composeAsset(design, { ...icon, width: 100, fit: [32, 32] }, "logotype", background, "1x1", "square"),
+  ).toThrow("the logotype does not fit on `1x1`");
+});
+
+test("adds an asset to a photographed background in its color style, the background's fill on the photo's group", () => {
+  const photographed = new BrandDesign(
+    readConfiguration(
+      mergeConfiguration(design.configuration, {
+        background: { photos: [{ colorStyle: "black", canvas: "1x1", file: "a.jpg" }] },
+      }),
+    ),
+  );
+  const withPhoto = { ...background, photos: new Map([["black 1x1", "data:image/jpeg;base64,AA=="]]) };
+  const composed = composeAsset(photographed, icon, "icon", withPhoto, "1x1", "square", "black");
+  expect(composed.index.map(({ name }) => name)).toEqual(["rect", "g", "path"]);
+  expect(composed.index[1]!.attributes).toEqual([
+    ["style", "fill: {background}"],
+    ["inkscape:label", "photo"],
+  ]);
+  expect(composeAsset(photographed, icon, "icon", withPhoto, "1x1", "square", "white").index).toHaveLength(2);
 });

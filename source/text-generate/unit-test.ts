@@ -6,6 +6,9 @@ import type { PhraseSettings } from "@sharadox/brand-generator-web-library/confi
 import type { Phrase } from "@sharadox/brand-generator-web-library/phrase-read/type";
 import { BrandDesign } from "@sharadox/brand-generator-web-library/brand-design";
 import { readConfiguration } from "@sharadox/brand-generator-web-library/configuration-read";
+import { mergeConfiguration } from "@sharadox/brand-generator-web-library/configuration-merge";
+import { attributeOf } from "@sharadox/brand-generator-web-library/xml-node";
+import { writeNumber } from "@sharadox/brand-generator-web-library/number-write";
 import { readInput } from "@sharadox/brand-generator-web-library/input-read";
 import { TextFont } from "@sharadox/brand-generator-web-library/text-font";
 import { generateText, isCharacterFolder } from "@sharadox/brand-generator-web-library/text-generate";
@@ -193,4 +196,107 @@ test("tells a character folder: a single character or a named one", () => {
   expect(isCharacterFolder("full-stop")).toBe(true);
   expect(isCharacterFolder("at-sign")).toBe(true);
   expect(isCharacterFolder("logotype")).toBe(false);
+});
+
+/** Sharadox with a gold middleground in both styles of its light/dark pair, a headline of two lines, two logotypes. */
+const golden = (() => {
+  const value = JSON.parse(read("configuration-read/test-fixture/sharadox.json")) as Record<string, unknown>;
+  const [black, white, ...rest] = value.colorStyles as Record<string, unknown>[];
+  const gold = {
+    angle: 90,
+    stops: [
+      { offset: 0, color: "#c9a24e" },
+      { offset: 1, color: "#f6e3a8" },
+    ],
+  };
+  const logotype = value.logotype as Record<string, unknown>;
+  const phraseList = value.phrases as Record<string, unknown>[];
+  return new BrandDesign(
+    readConfiguration(
+      mergeConfiguration(value, {
+        colorStyles: [
+          mergeConfiguration(black, { gradients: { middleground: gold } }),
+          mergeConfiguration(white, { gradients: { middleground: gold } }),
+          ...rest,
+        ],
+        phrases: [...phraseList, { ...phraseList[0], name: "headline", labeled: undefined }],
+        logotype: [
+          logotype,
+          {
+            ...logotype,
+            folder: "share-card",
+            phrase: "headline",
+            phrasePalette: "foreground",
+            phraseScale: 0.5,
+            add: undefined,
+            directions: ["left-to-right"],
+            backgrounds: undefined,
+          },
+        ],
+      }),
+    ),
+  );
+})();
+const headline: PhraseSettings = {
+  ...name,
+  name: "headline",
+  typefaces: ["sans-serif"],
+  weights: ["text"],
+  casings: ["text"],
+  palettes: ["foreground", "middleground"],
+  colorStyles: ["black"],
+  backgrounds: undefined,
+  lineHeight: 22,
+  letterSpacing: 0.1,
+};
+const headlinePhrase: Phrase = {
+  folder: ["headline", "english"],
+  value: "Made by Hand\nMade for You",
+  settings: headline,
+  lines: [
+    { text: "Made by Hand", style: { typeface: "monospace", weight: "emphasis", casing: "uppercase" } },
+    { text: "Made for You", style: { palette: "middleground", gap: 2 } },
+  ],
+};
+
+test("draws a phrase of several lines in each font and palette, its lines' letters in their own fonts", () => {
+  const { documents, folders: owned } = generateText(golden, [headlinePhrase], undefined, background, font);
+  const foreground = find("headline/english/left-to-right/sans-serif/text/text/black/foreground", documents);
+  expect(foreground.height).toBe(Math.round(foreground.height * 1000) / 1000);
+  const layer = foreground.tree.children[1]!;
+  expect(layer.children.map((node) => attributeOf(node, "inkscape:label"))).toEqual(["line", "line"]);
+  expect(attributeOf(layer.children[1]!, "style")).toContain("fill: {middleground 0 0 ");
+  const gold = find("headline/english/left-to-right/sans-serif/text/text/black/middleground", documents);
+  expect(attributeOf(gold.tree.children[1]!.children[1]!, "style")).toContain("fill: {middleground 0 0 ");
+  expect(owned).toContain("a");
+  expect(folders(documents)).toContain("m/left-to-right/monospace/emphasis/uppercase/black/foreground");
+  expect(folders(documents)).toContain("o/left-to-right/sans-serif/text/lowercase/black/middleground");
+});
+
+test("draws a phrase of several lines in every logotype that shows it, each in its folder", () => {
+  const { documents } = generateText(golden, [...phrases.slice(0, 1), headlinePhrase], icon, background, font);
+  expect(folders(documents)).toContain(
+    "share-card/left-to-right/english/left-to-right/sans-serif/text/text/square/black/brand",
+  );
+  expect(folders(documents)).toContain(
+    "logotype/left-to-right/left-to-right/sans-serif/emphasis/emphasis/square/black/brand",
+  );
+});
+
+test("spaces a phrase's letters, and paints a gradient palette across the whole phrase, its letters in place", () => {
+  const spaced = { ...phrases[0]!, settings: settings({ letterSpacing: 0.5, palettes: ["brand", "middleground"] }) };
+  const { documents } = generateText(golden, [spaced], undefined, background, font);
+  const plainName = find("name/left-to-right/sans-serif/emphasis/emphasis/black/brand", brand.documents);
+  const wide = find("name/left-to-right/sans-serif/emphasis/emphasis/black/brand", documents);
+  expect(wide.width).toBeGreaterThan(plainName.width + 50);
+  const gold = find("name/left-to-right/sans-serif/emphasis/emphasis/black/middleground", documents);
+  expect(attributeOf(gold.tree.children[1]!, "style")).toContain(
+    `fill: {middleground 0 0 ${writeNumber(gold.width)} 32}`,
+  );
+  expect(writeXml(gold.tree.children[1]!)).not.toContain("translate(");
+});
+
+test("tells the named characters' folders", () => {
+  expect(isCharacterFolder("ampersand")).toBe(true);
+  expect(isCharacterFolder("middle-dot")).toBe(true);
 });

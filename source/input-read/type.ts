@@ -10,4 +10,6 @@ export interface Input {
   indexStyle: [string, string][];
   index: XmlNode[];
   template: XmlNode[];
+  /** A background's photos as data URLs, by color style and canvas (`black 1x1`), read from its configured files. */
+  photos?: Map<string, string>;
 }

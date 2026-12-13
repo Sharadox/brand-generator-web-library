@@ -10,6 +10,7 @@ import type { XmlNode } from "@sharadox/brand-generator-web-library/xml-node/typ
 import type { BrandDesign } from "@sharadox/brand-generator-web-library/brand-design";
 import { writeDocuments } from "@sharadox/brand-generator-web-library/asset-document";
 import { composeAsset, placed, selectCompositions, styled } from "@sharadox/brand-generator-web-library/asset-compose";
+import { writeTransform } from "@sharadox/brand-generator-web-library/brand-design";
 import { compositionFolder } from "@sharadox/brand-generator-web-library/background-generate";
 import { applyCornerToArtwork, applyCornerToShapes } from "@sharadox/brand-generator-web-library/corner-apply";
 import { LINE_INSET } from "@sharadox/brand-generator-web-library/text-font";
@@ -24,13 +25,23 @@ const includes = (list: [string, string][], property: [string, string]) => list.
 const translate = (x: number, y: number) =>
   x !== 0 || y !== 0 ? `translate(${writeNumber(x)} ${writeNumber(y)})` : undefined;
 
-/** A group labeled `label`, moved to (x, y) if needed. */
-function group(label: string, x: number, y: number, children: XmlNode[]): XmlNode {
-  const transform = translate(x, y);
+/** A group labeled `label`, moved to (x, y) if needed and scaled (its guides' stroke kept on screen). */
+function group(label: string, x: number, y: number, children: XmlNode[], scale = 1, guides = false): XmlNode {
+  const moved = translate(x, y);
+  const transform = scale === 1 ? moved : writeTransform({ x, y, scale });
   const attributes: [string, string][] = transform ? [["transform", transform]] : [];
+  if (guides && scale !== 1) attributes.push(["style", writeStyle([["stroke-width", writeNumber(0.05 / scale)]])]);
   attributes.push(["inkscape:label", label]);
   return element("g", attributes, children);
 }
+
+/** How a multi-line phrase's lines line up in a logotype direction: toward the icon, or centered above or below it (an unknown direction is refused after). */
+const ALIGN: Record<string, string> = {
+  "left-to-right": "start",
+  "right-to-left": "end",
+  "top-to-bottom": "center",
+  "bottom-to-top": "center",
+};
 
 const addedName = (added: AddedPhrase) => (typeof added === "string" ? added : added.phrase);
 
@@ -47,8 +58,12 @@ export function selects(added: AddedPhrase, name: string, fonts: string[], palet
   );
 }
 
+/** A drawn phrase's layer style in a palette: a gradient palette painted across the phrase. */
 const phraseStyle = (design: BrandDesign, phrase: DrawnPhrase, palette: string) =>
-  textLayerStyle(design, phrase.fonts[0], phrase.fonts[1], palette);
+  textLayerStyle(design, phrase.fonts[0], phrase.fonts[1], palette).map(([key, value]): [string, string] => [
+    key,
+    key === "fill" ? design.paint(palette, phrase.width, phrase.height) : value,
+  ]);
 
 /** Adds a phrase below the logotype (`bottom-to-top`: above it), scaled to the logotype's width. */
 function addPhrase(
@@ -121,8 +136,9 @@ function addPhrase(
 }
 
 /**
- * Every logotype: the icon and the logotype's phrase (at every font and casing it is drawn in), in every configured
- * corner style, direction and color style, with the phrases added to it, and on their backgrounds.
+ * Every logotype: the icon and the logotype's phrase (at every font and casing it is drawn in, scaled by
+ * `phraseScale`, in `phrasePalette`), in every configured corner style, direction and color style, with the phrases
+ * added to it, and on their backgrounds (by their icon's size with the `icon` placement), in its folder.
  *
  * @example
  * documents.push(...generateLogotype(design, settings, drawn, icon, background));
@@ -151,7 +167,9 @@ function logotypes(
 ): AssetDocument[] {
   const { palette, gap } = settings;
   const added = settings.add ?? [];
-  const ownStyle = phraseStyle(design, phrase, palette);
+  const phrasePalette = settings.phrasePalette ?? palette;
+  const scale = settings.phraseScale ?? 1;
+  const ownStyle = phraseStyle(design, phrase, phrasePalette);
   const result: AssetDocument[] = [];
   const addDocuments = (
     folder: string[],
@@ -169,7 +187,7 @@ function logotypes(
       }
     }
     for (const [backgroundCorner, canvas] of placements) {
-      const onBackground = composeAsset(design, layers, "logotype", background, canvas, backgroundCorner);
+      const onBackground = composeAsset(design, layers, "logotype", background, canvas, backgroundCorner, style);
       result.push(
         ...writeDocuments(
           design,
@@ -185,9 +203,20 @@ function logotypes(
     const radius = design.radius(corner);
     const iconIndex = applyCornerToArtwork(icon.index, radius);
     const iconTemplate = applyCornerToShapes(icon.template, radius, radius);
-    const own = icon.indexStyle.filter((property) => !includes(ownStyle, property));
+    const iconToken = design.token(palette);
+    const own = icon.indexStyle
+      .map(([key, value]): [string, string] => [
+        key,
+        value === iconToken ? design.paint(palette, icon.width, icon.height) : value,
+      ])
+      .filter((property) => !includes(ownStyle, property));
     for (const name of settings.directions) {
-      const [iw, ih, nw, nh] = [icon.width, icon.height, phrase.width, phrase.height];
+      const drawn = phrase.lines?.(ALIGN[name]!, phrasePalette) ?? phrase;
+      const [iw, ih, nw, nh] = [icon.width, icon.height, drawn.width * scale, drawn.height * scale];
+      const [insetTop, insetBottom] = (phrase.inset ?? [LINE_INSET, LINE_INSET]).map((inset) => inset * scale) as [
+        number,
+        number,
+      ];
       let width: number, height: number, iconAt: [number, number], nameAt: [number, number];
       if (name === "left-to-right") {
         height = Math.max(ih, nh);
@@ -201,18 +230,18 @@ function logotypes(
         nameAt = [0, (height - nh) / 2];
       } else if (name === "top-to-bottom") {
         width = Math.max(iw, nw);
-        height = ih + gap - LINE_INSET + nh;
+        height = ih + gap - insetTop + nh;
         iconAt = [(width - iw) / 2, 0];
-        nameAt = [(width - nw) / 2, ih + gap - LINE_INSET];
+        nameAt = [(width - nw) / 2, ih + gap - insetTop];
       } else if (name === "bottom-to-top") {
         width = Math.max(iw, nw);
-        height = nh - LINE_INSET + gap + ih;
-        iconAt = [(width - iw) / 2, nh - LINE_INSET + gap];
+        height = nh - insetBottom + gap + ih;
+        iconAt = [(width - iw) / 2, nh - insetBottom + gap];
         nameAt = [(width - nw) / 2, 0];
       } else {
         throw new Error(`unknown logotype direction \`${name}\``);
       }
-      const index = [group(phrase.settings.name, nameAt[0], nameAt[1], phrase.index)];
+      const index = [group(phrase.settings.name, nameAt[0], nameAt[1], drawn.index, scale)];
       const iconTransform = translate(iconAt[0], iconAt[1]);
       if (iconIndex.length === 1) {
         const node = styled(iconIndex[0]!, own);
@@ -223,7 +252,7 @@ function logotypes(
         index.push({ ...node, children: iconIndex });
       }
       const template = [
-        group(phrase.settings.name, nameAt[0], nameAt[1], phrase.template),
+        group(phrase.settings.name, nameAt[0], nameAt[1], drawn.template, scale, true),
         group("icon", iconAt[0], iconAt[1], iconTemplate),
         element("rect", [
           ["x", "0"],
@@ -235,8 +264,8 @@ function logotypes(
           ["inkscape:label", "border"],
         ]),
       ];
-      const spacedTop = Math.min(iconAt[1], nameAt[1] + LINE_INSET);
-      const spacedBottom = Math.max(iconAt[1] + ih, nameAt[1] + nh - LINE_INSET);
+      const spacedTop = Math.min(iconAt[1], nameAt[1] + insetTop);
+      const spacedBottom = Math.max(iconAt[1] + ih, nameAt[1] + nh - insetBottom);
       const alone: Layers = {
         namedView: icon.namedView,
         width,
@@ -246,9 +275,19 @@ function logotypes(
         index,
         guideStrokeWidth: "0.05",
         template,
+        ...(settings.placement === "icon" && { fit: [icon.width, icon.height] as [number, number] }),
       };
       for (const style of settings.colorStyles) {
-        const folder = ["logotype", name, ...phrase.item, phrase.direction, ...phrase.fonts, corner, style, palette];
+        const folder = [
+          settings.folder ?? "logotype",
+          name,
+          ...phrase.item,
+          phrase.direction,
+          ...phrase.fonts,
+          corner,
+          style,
+          palette,
+        ];
         addDocuments(folder, style, corner, name, [], alone);
         for (const other of phrases.filter(
           (candidate) =>

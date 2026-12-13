@@ -5,10 +5,17 @@ import type { BrandDesign } from "@sharadox/brand-generator-web-library/brand-de
 import type { TextFont } from "@sharadox/brand-generator-web-library/text-font";
 import { BASELINE, FONT_SIZE, LINE_HEIGHT } from "@sharadox/brand-generator-web-library/text-font";
 import { element } from "@sharadox/brand-generator-web-library/xml-node";
+import { writeStyle } from "@sharadox/brand-generator-web-library/style-property";
 import { writeNumber } from "@sharadox/brand-generator-web-library/number-write";
 
 /** Characters without a case, named by their folder (a character can't always be a folder name). */
-export const NAMED_CHARACTERS: Record<string, string> = { ".": "full-stop", "@": "at-sign" };
+export const NAMED_CHARACTERS: Record<string, string> = {
+  ".": "full-stop",
+  "@": "at-sign",
+  "&": "ampersand",
+  "·": "middle-dot",
+  "+": "plus-sign",
+};
 
 /**
  * The folder of a character and its casing folder, if it has one: a letter's folder is the lowercase letter, its
@@ -17,10 +24,12 @@ export const NAMED_CHARACTERS: Record<string, string> = { ".": "full-stop", "@":
  * @example
  * characterFolder("S"); // ["s", "uppercase"]
  * characterFolder("@"); // ["at-sign", undefined]
+ * characterFolder("7"); // ["7", undefined]
  */
 export function characterFolder(character: string): [string, string | undefined] {
   const named = NAMED_CHARACTERS[character];
   if (named !== undefined) return [named, undefined];
+  if (/^\p{Nd}$/u.test(character)) return [character, undefined];
   if (!/^\p{Alphabetic}$/u.test(character)) {
     throw new Error(`the generator has no folder name for the character \`${character}\``);
   }
@@ -50,8 +59,10 @@ export function textLayerStyle(
   palette: string,
 ): [string, string][] {
   const { typefaces, weights } = design.configuration;
+  const settings = typefaces.find(({ name }) => name === typeface)!;
   return [
-    ["font-family", typefaces.find(({ name }) => name === typeface)!.family],
+    ["font-family", settings.family],
+    ...(settings.style === undefined ? [] : [["font-style", settings.style] as [string, string]]),
     ["font-weight", String(weights.find(({ name }) => name === weight)!.value)],
     ["font-size", `${writeNumber(FONT_SIZE)}px`],
     ["fill", design.token(palette)],
@@ -200,6 +211,36 @@ export function writeCharacter(font: TextFont, character: string): { nodes: XmlN
 }
 
 /**
+ * A path's absolute commands moved by (x, y).
+ *
+ * @example
+ * translatePath("M 0 0 L 1 2 Z", 10, 0); // "M 10 0 L 11 2 Z"
+ */
+export function translatePath(d: string, x: number, y: number): string {
+  let axis = 0;
+  return d
+    .split(" ")
+    .map((part) => {
+      if (/^[A-Za-z]$/.test(part)) {
+        axis = 0;
+        return part;
+      }
+      const moved = Number(part) + (axis % 2 === 0 ? x : y);
+      axis += 1;
+      return writeNumber(moved);
+    })
+    .join(" ");
+}
+
+/** How a text is written besides its placement. */
+export interface TextOptions {
+  /** The letters' outlines in the text's own coordinates (no transform per letter), so one gradient spans them. */
+  baked?: boolean;
+  /** The letter spacing the layout was made with, in em, for the editable text. */
+  letterSpacing?: number;
+}
+
+/**
  * A text's artwork built from its characters' artwork, each where the placement puts it: the hidden letters (last to
  * first), then the editable text, both labeled `label`.
  *
@@ -212,6 +253,7 @@ export function writeText(
   placement: TextPlacement,
   text: string,
   label: string,
+  options: TextOptions = {},
 ): XmlNode[] {
   const letters: XmlNode[] = [];
   for (let index = layout.glyphs.length - 1; index >= 0; index--) {
@@ -222,9 +264,22 @@ export function writeText(
       throw new Error(`\`${glyph.character}\` is drawn differently inside \`${text}\``);
     }
     const attributes: [string, string][] = [];
-    if (x !== 0 || y !== 0) attributes.push(["transform", `translate(${writeNumber(x)} ${writeNumber(y)})`]);
+    let nodes = drawn.nodes;
+    if (options.baked) {
+      nodes = nodes.map((node) =>
+        node.name === "path"
+          ? {
+              ...node,
+              attributes: node.attributes.map(([key, value]) => [
+                key,
+                key === "d" ? translatePath(value, x, y) : value,
+              ]),
+            }
+          : node,
+      );
+    } else if (x !== 0 || y !== 0) attributes.push(["transform", `translate(${writeNumber(x)} ${writeNumber(y)})`]);
     attributes.push(["inkscape:label", characterLabel(glyph.character)]);
-    letters.push(element("g", attributes, drawn.nodes));
+    letters.push(element("g", attributes, nodes));
   }
   const linear = placement.at.every(([x, y], index) => y === 0 && x === layout.glyphs[index]!.position);
   const list = (values: number[]) => values.map(writeNumber).join(" ");
@@ -237,7 +292,10 @@ export function writeText(
         ["x", list(layout.glyphs.map((glyph, index) => placement.at[index]![0] - glyph.bearing))],
         ["y", list(placement.at.map(([, y]) => y + BASELINE))],
       ];
-  if (font.joins(text)) attributes.push(["style", "font-variant-ligatures: none"]);
+  const style: [string, string][] = [];
+  if (font.joins(text)) style.push(["font-variant-ligatures", "none"]);
+  if (options.letterSpacing) style.push(["letter-spacing", `${writeNumber(options.letterSpacing * FONT_SIZE)}px`]);
+  if (style.length) attributes.push(["style", writeStyle(style)]);
   attributes.push(["inkscape:label", label]);
   return [
     element(

@@ -34,11 +34,14 @@ export interface PdfPrintSettings {
 export interface PdfWriteOptions {
   canvas: PdfCanvas;
   /**
-   * The color style's colors, one per palette in palette order (background, foreground, brand, middleground): every
-   * SVG color must be one of them, and palettes with the same RGB color must have the same CMYK color.
+   * The color style's colors, one per palette in palette order (background, foreground, brand, middleground), then
+   * its gradients' stop colors: every SVG color must be one of them, and colors with the same RGB color must have the
+   * same CMYK color.
    */
   colors: readonly PdfColor[];
   print: PdfPrintSettings;
   /** The PDF's `Producer` (`sharadox-brand-generator`). */
   producer: string;
+  /** Each image's print version (a CMYK JPEG), by the address the SVG gives it (its screen version's data URL). */
+  images?: Record<string, Uint8Array>;
 }

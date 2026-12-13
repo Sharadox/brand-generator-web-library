@@ -7,8 +7,9 @@ import { compositionFolder } from "@sharadox/brand-generator-web-library/backgro
 import { applyCornerToArtwork, applyCornerToShapes } from "@sharadox/brand-generator-web-library/corner-apply";
 
 /**
- * The icon alone, in every configured corner style and color style (`icon/<corner>/<color style>/<palette>`), and
- * added to its configured backgrounds.
+ * The icon alone, in every configured corner style, color style and palette (`icon/<corner>/<color
+ * style>/<palette>`: the input's palette, or each of `palettes` in its place), and added to its configured
+ * backgrounds.
  *
  * @example
  * documents.push(...generateIcon(design, icon, background));
@@ -16,34 +17,49 @@ import { applyCornerToArtwork, applyCornerToShapes } from "@sharadox/brand-gener
 export function generateIcon(design: BrandDesign, icon: Input, background: Input): AssetDocument[] {
   const settings = design.configuration.icon;
   const result: AssetDocument[] = [];
+  const own = design.token(settings.palette);
   for (const corner of settings.cornerStyles) {
     const radius = design.radius(corner);
-    const alone: Layers = {
-      namedView: icon.namedView,
-      width: icon.width,
-      height: icon.height,
-      inset: [0, 0],
-      indexStyle: icon.indexStyle,
-      index: applyCornerToArtwork(icon.index, radius),
-      guideStrokeWidth: "0.05",
-      template: applyCornerToShapes(icon.template, radius, radius),
-    };
-    for (const style of settings.colorStyles) {
-      const folder = ["icon", corner, style, settings.palette];
-      result.push(...writeDocuments(design, folder, style, alone, settings.exports));
-      for (const [backgroundCorner, canvas] of selectCompositions(design, settings.backgrounds, corner, style)) {
-        const onBackground = composeAsset(design, alone, "icon", background, canvas, backgroundCorner);
-        result.push(
-          ...writeDocuments(
-            design,
-            compositionFolder(design, folder, canvas, backgroundCorner, style),
-            style,
-            onBackground,
-            settings.exports,
-          ),
-        );
-      }
+    for (const palette of settings.palettes ?? [settings.palette]) {
+      const token = design.paint(palette, icon.width, icon.height);
+      const alone: Layers = {
+        namedView: icon.namedView,
+        width: icon.width,
+        height: icon.height,
+        inset: [0, 0],
+        indexStyle: icon.indexStyle.map(([key, value]) => [key, value === own ? token : value]),
+        index: applyCornerToArtwork(icon.index, radius),
+        guideStrokeWidth: "0.05",
+        template: applyCornerToShapes(icon.template, radius, radius),
+      };
+      result.push(...iconStyles(design, background, corner, palette, alone));
     }
   }
   return result;
+}
+
+/** The icon in one corner style and palette, in every color style, alone and on its backgrounds. */
+function iconStyles(
+  design: BrandDesign,
+  background: Input,
+  corner: string,
+  palette: string,
+  alone: Layers,
+): AssetDocument[] {
+  const settings = design.configuration.icon;
+  return settings.colorStyles.flatMap((style) => {
+    const folder = ["icon", corner, style, palette];
+    return [
+      ...writeDocuments(design, folder, style, alone, settings.exports),
+      ...selectCompositions(design, settings.backgrounds, corner, style).flatMap(([backgroundCorner, canvas]) =>
+        writeDocuments(
+          design,
+          compositionFolder(design, folder, canvas, backgroundCorner, style),
+          style,
+          composeAsset(design, alone, "icon", background, canvas, backgroundCorner, style),
+          settings.exports,
+        ),
+      ),
+    ];
+  });
 }

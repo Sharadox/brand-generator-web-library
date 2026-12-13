@@ -2,6 +2,14 @@
 
 What changed in each version of `@sharadox/brand-generator-web-library`, newest first.
 
+## 0.2.0
+
+Options for brands beyond Sharadox's look, every one off by default (Sharadox's and Micael Pires's assets are byte for
+byte the same): gradient palettes (`<defs>`, light/dark, print shadings), italic typefaces, rounded canvases, the icon
+in several palettes, photo backgrounds with overlays (print from a CMYK JPEG), letter spacing, multi-line phrases with
+a style per line, several logotypes (own folder, phrase palette and scale, placed by the icon's size), and two-sided
+print cards. Digit characters get folders (`5/…`, components `Digit5…`), and `&`, `·` and `+` named ones.
+
 ## 0.1.0
 
 The first version: the brand generator in TypeScript, replacing the Rust `sharadox-brand-generator` with byte-identical

@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { readSvgShapes } from "@sharadox/brand-generator-web-library/svg-shape-read";
 import { IDENTITY } from "@sharadox/brand-generator-web-library/transform";
+import type { Shape } from "@sharadox/brand-generator-web-library/svg-shape-read/type";
 
 const f32 = Math.fround;
 
@@ -15,10 +16,10 @@ function shapes(content: string, rootAttributes?: string): ReturnType<typeof rea
 }
 
 /** The only shape of some content. */
-function shape(content: string): ReturnType<typeof readSvgShapes>[number] {
+function shape(content: string): Shape {
   const found = shapes(content);
   expect(found).toHaveLength(1);
-  return found[0]!;
+  return found[0] as Shape;
 }
 
 const RECTANGLE = { verbs: ["move", "line", "line", "line", "close"], points: [0, 0, 1, 0, 1, 1, 0, 1] };
@@ -95,7 +96,7 @@ test("composes the transforms of groups and shapes, skipping what is hidden or n
 });
 
 test("refuses the elements and effects this port does not support", () => {
-  for (const element of ["use", "image", "text", "polyline", "polygon", "a", "switch", "svg"]) {
+  for (const element of ["use", "text", "polyline", "polygon", "a", "switch", "svg"]) {
     expect(() => shapes(`<${element} />`)).toThrow(`the element <${element}> is not supported`);
   }
   expect(() => shapes('<g clip-path="url(#a)" />')).toThrow("`clip-path` is not supported");
@@ -167,8 +168,8 @@ test("resolves fills, inherited or not", () => {
   expect(shape('<rect width="1" height="1" fill="nonsense" />').fill).toEqual(BLACK_FILL);
   expect(shape('<rect width="1" height="1" fill-opacity="2" />').fill!.opacity).toBe(1);
   expect(shape('<rect width="1" height="1" fill-opacity="1mm" />').fill!.opacity).toBe(1);
-  expect(() => shapes('<rect width="1" height="1" fill="url(#gradient)" />')).toThrow(
-    "the paint `url(#gradient)` is not supported",
+  expect(() => shapes('<rect width="1" height="1" fill="url(#gradient) red" />')).toThrow(
+    "the paint `url(#gradient) red` is not supported",
   );
   expect(() => shapes('<rect width="1" height="1" fill="context-fill" />')).toThrow("is not supported");
   expect(() => shapes('<rect width="1" height="1" fill="context-stroke" />')).toThrow("is not supported");
@@ -230,4 +231,72 @@ test("drops paths with neither fill nor stroke, and hidden ones", () => {
     ),
   ).toEqual([]);
   expect(shapes('<rect width="1" height="1" visibility="nonsense" />')).toHaveLength(1);
+});
+
+/** A linear gradient in user space, from black to white across (0, 0)–(10, 0). */
+const GRADIENT =
+  '<defs><linearGradient id="g" x1="0" y1="0" x2="10" y2="0" gradientUnits="userSpaceOnUse">' +
+  '<stop offset="0" stop-color="#000" /><stop offset="50%" stop-color="rgb(255,255,255)" stop-opacity="1" />' +
+  "</linearGradient></defs>";
+
+test("reads a fill by a linear gradient in user space, its stops and line", () => {
+  const found = shape(`${GRADIENT}<rect width="1" height="1" fill="url(#g)" />`);
+  expect(found.fill).toEqual({
+    rgb: [0, 0, 0],
+    opacity: 1,
+    rule: "nonzero",
+    gradient: {
+      line: [0, 0, 10, 0],
+      stops: [
+        { offset: 0, rgb: [0, 0, 0], opacity: 1 },
+        { offset: 0.5, rgb: [255, 255, 255], opacity: 1 },
+      ],
+    },
+  });
+  // A stop without a color is black; one without an offset sits at 0.
+  const plain = shape(
+    '<defs><linearGradient id="p" x1="0" y1="0" x2="1" y2="1" gradientUnits="userSpaceOnUse"><stop />' +
+      '<stop offset="2" stop-color="none" /></linearGradient></defs><rect width="1" height="1" stroke="url(#p)" fill="none" />',
+  );
+  expect(plain.stroke!.gradient!.stops).toEqual([
+    { offset: 0, rgb: [0, 0, 0], opacity: 1 },
+    { offset: 1, rgb: [0, 0, 0], opacity: 1 },
+  ]);
+});
+
+test("refuses the paint servers print cannot draw", () => {
+  const paint = (defs: string) => () => shapes(`<defs>${defs}</defs><rect width="1" height="1" fill="url(#g)" />`);
+  expect(paint("")).toThrow("the paint `url(#g)` is not found");
+  expect(paint('<radialGradient id="g" />')).toThrow("the paint `url(#g)` is not a linear gradient");
+  expect(paint('<linearGradient id="g" x1="0" y1="0" x2="1" y2="0" />')).toThrow(
+    'the gradient `g` needs `gradientUnits="userSpaceOnUse"`',
+  );
+  const user = 'gradientUnits="userSpaceOnUse"';
+  expect(paint(`<linearGradient id="g" x1="0" y1="0" x2="1" ${user} />`)).toThrow("the gradient `g` has no `y2`");
+  expect(paint(`<linearGradient id="g" x1="0" y1="0" x2="1" y2="0" ${user} gradientTransform="scale(2)" />`)).toThrow(
+    "the gradient `g` has a `gradientTransform` or `spreadMethod`",
+  );
+  expect(paint(`<linearGradient id="g" x1="0" y1="0" x2="1" y2="0" ${user}><stop /></linearGradient>`)).toThrow(
+    "the gradient `g` needs two stops",
+  );
+  expect(() => shapes('<rect width="1" height="1" fill="context-fill" />')).toThrow(
+    "the paint `context-fill` is not supported",
+  );
+});
+
+test("reads an image: its address, box and alignment", () => {
+  const found = shapes(
+    '<g transform="translate(1 2)"><image x="1" y="1" width="8" height="4" href="data:a" preserveAspectRatio="xMidYMid slice" />' +
+      '<image width="2" height="2" href="data:b" /><image width="0" height="2" href="data:c" /><image width="1" height="1" /></g>',
+  );
+  expect(found).toEqual([
+    {
+      transform: { ...IDENTITY, tx: 1, ty: 2 },
+      image: { href: "data:a", x: 1, y: 1, width: 8, height: 4, align: "xMidYMid", slice: true },
+    },
+    {
+      transform: { ...IDENTITY, tx: 1, ty: 2 },
+      image: { href: "data:b", x: 0, y: 0, width: 2, height: 2, align: "xMidYMid", slice: false },
+    },
+  ]);
 });

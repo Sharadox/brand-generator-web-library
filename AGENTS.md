@@ -158,6 +158,36 @@ is `sharadox-brand-generator` in Sharadox's and Micael Pires's, which keeps thei
 | `print`        | the PDF/X-1a output intent (`FOGRA39`, registry `http://www.color.org`) and the `date` written in every PDF                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `characters`   | `exports` and optional `backgrounds` of the characters (their variants follow the phrases)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
+**Options (all off by default; Sharadox and Micael Pires use none, so they stay byte-identical; Luis Pires Decor
+uses them all):**
+
+- `colorStyles[].gradients`: a palette painted with a linear gradient in that style (`{ angle }` in CSS degrees, or
+  fractions `x1`, `y1`, `x2`, `y2`; `stops`: `offset`, `color`, optional `opacity` and print `cmyk`). The palette's
+  flat `colors` value stays (inputs, editor). Written as a `linearGradient` in `<defs>` (`paint-server-add`), id
+  `<palette>-<style>[-<box>]`; assets paint it across their own box (a box token, `{brand 0 0 32 32}`), so a gradient
+  spans a whole phrase (its letters are then written in place, no per-letter `transform`) or the whole icon. Both
+  styles of a light/dark pair must give it the same shape (angle or line, offsets, opacities); its stop colors then
+  follow the system like any other color (`stop:nth-of-type(k)` rules, `light-dark()` in components). Print: an axial
+  shading in DeviceCMYK, each stop in its `cmyk`; stops with opacity don't print.
+- `typefaces[].style`: `italic` (a second typeface of the same family, `font-style: italic`).
+- `canvases[].radius`: rounded corners, transparent beyond them (the background and its photo clipped to them).
+- `icon.palettes`: every palette the icon is drawn in (the input's palette replaced by each), folder
+  `icon/<corner>/<style>/<palette>`.
+- `background.photos`: `{ colorStyle, canvas, file, print?, overlays? }`, a JPEG from the inputs covering the canvas
+  (`xMidYMid slice`, a data URL in the SVGs) over the flat background, in that color style only; `overlays`: rectangles
+  in a palette (`opacity`, optional `x`, `y`, `width`, `height`; default the whole canvas), for a shade or a wash. A
+  print canvas's photo needs `print`, the same picture as a CMYK JPEG (overlays already in it: none allowed there).
+- `phrases[].letterSpacing` (in em), `lineHeight` (on the 32 grid; 22 is CSS `line-height: 1`), `align` (`start`,
+  `center`, `end`) and `lines`: a phrase of several lines, left to right, one input line each, or another phrase's
+  lines (`phrase`: its same item folder or its one value); each line may set `typeface`, `weight`, `casing`, `palette`,
+  `size` (relative), `letterSpacing`, `lineHeight` and `gap` (before it). A phrase made only of others' lines needs no
+  input.
+- `logotype` as a list, each with its own `folder` (default `logotype`), `phrasePalette` (the phrase's palette,
+  default the logotype's), `phraseScale`, and `placement: "icon"` (placed on canvases as the icon alone would be, then
+  centered). A multi-line phrase lines up toward the icon (start, end, or centered above and below it).
+- `print.cards`: `{ folder, front, back }`, a two-sided card: `<folder>/index.pdf` with two pages, the front and back
+  being generated assets on one print canvas in one color style.
+
 `exports`: `png` (`index.png`; never on light/dark styles), `sizes` (extra
 square PNGs) and `favicon` (sizes packed into `favicon.ico`), the last two on
 square canvases only. `backgrounds`: `cornerStyles` (a list, or a list per
@@ -688,6 +718,6 @@ writes, `pnpm format:check` checks. The license texts in
 - A product phrase added to the logotype (`logotype.add` naming `design/name`) gets the folder
   `…/add/design/name/name/…` (the item repeats the phrase's last folder), as the Rust generator did; no brand uses it
   yet. Decide before one does.
-- Options other brands need (Luis Pires Decor first): gradient palettes (`<defs>`), the logotype's added phrase beside
-  the icon on the right, raster backgrounds, two-sided print cards. Each lands here as a configuration option, default
-  off, so Sharadox and Micael Pires stay byte-identical.
+- The options Luis Pires Decor needed are in (see Configuration). Not yet: a gradient in a label's own palette (its
+  chips and lines), a gradient by fractions over a phrase's ink box rather than its text box, and an outlined icon
+  (a stroke in another palette around it, for the email logo).

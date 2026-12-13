@@ -47,9 +47,16 @@ test("puts a named character in its named folder without a casing folder", () =>
   expect(characterFolder("@")).toEqual(["at-sign", undefined]);
 });
 
+test("puts a digit in its own folder and names the ampersand, the middle dot and the plus sign", () => {
+  expect(characterFolder("1")).toEqual(["1", undefined]);
+  expect(characterFolder("&")).toEqual(["ampersand", undefined]);
+  expect(characterFolder("·")).toEqual(["middle-dot", undefined]);
+  expect(characterFolder("+")).toEqual(["plus-sign", undefined]);
+  expect(characterLabel("·")).toBe("middle-dot");
+});
+
 test("refuses a character without a folder name", () => {
-  expect(() => characterFolder("1")).toThrow("the generator has no folder name for the character `1`");
-  expect(() => characterFolder("/")).toThrow("`/`");
+  expect(() => characterFolder("/")).toThrow("the generator has no folder name for the character `/`");
 });
 
 test("labels a character by itself or by its name", () => {
@@ -65,6 +72,20 @@ test("styles a text layer with its font trio and palette, without stroke", () =>
     ["fill", "{brand}"],
     ["stroke", "none"],
     ["stroke-width", "0"],
+  ]);
+});
+
+test("styles a text layer of an italic typeface with its font style after its family", () => {
+  const italic = new BrandDesign(
+    readConfiguration({
+      ...design.configuration,
+      typefaces: [...design.configuration.typefaces, { name: "serif", family: "Serif", file: "x", style: "italic" }],
+    }),
+  );
+  expect(textLayerStyle(italic, "serif", "text", "foreground").slice(0, 3)).toEqual([
+    ["font-family", "Serif"],
+    ["font-style", "italic"],
+    ["font-weight", "400"],
   ]);
 });
 
@@ -234,6 +255,28 @@ test("writes a text that is not placed as shaped with a position per character",
   expect(editable!.attributes.map(([key]) => key)).toEqual(["x", "y", "inkscape:label"]);
   expect(editable!.attributes[0]![1].split(" ")).toHaveLength(2);
   expect(editable!.attributes[1]![1]).toBe("24 46");
+});
+
+test("writes a text's letters in its own coordinates when baked, and its letter spacing on the editable text", () => {
+  const text = font.layout("Hi", 0.5);
+  const [letters, editable] = writeText(font, text, placeText(text, "left-to-right", false), "Hi", "word", {
+    baked: true,
+    letterSpacing: 0.5,
+  });
+  const [i, h] = letters!.children;
+  expect(i!.attributes).toEqual([["inkscape:label", "i"]]);
+  expect(h!.attributes).toEqual([["inkscape:label", "H"]]);
+  const shift = text.glyphs[1]!.position;
+  const alone = writeCharacter(font, "i").nodes[0]!.attributes[0]![1].split(" ");
+  const baked = i!.children[0]!.attributes[0]![1].split(" ");
+  expect(baked[0]).toBe("M");
+  expect(Number(baked[1])).toBeCloseTo(Number(alone[1]) + shift, 9);
+  expect(baked[2]).toBe(alone[2]);
+  expect(baked.filter((part) => /[A-Z]/.test(part))).toEqual(alone.filter((part) => /[A-Z]/.test(part)));
+  expect(editable!.attributes.slice(2)).toEqual([
+    ["style", "letter-spacing: 11px"],
+    ["inkscape:label", "word"],
+  ]);
 });
 
 test("turns ligatures off on a text the font would join", () => {

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 import { BrandDesign, writeTransform } from "@sharadox/brand-generator-web-library/brand-design";
 import { readConfiguration } from "@sharadox/brand-generator-web-library/configuration-read";
+import { mergeConfiguration } from "@sharadox/brand-generator-web-library/configuration-merge";
 import { element } from "@sharadox/brand-generator-web-library/xml-node";
 
 const design = new BrandDesign(
@@ -92,4 +93,72 @@ test("scales the guides' stroke by a configured canvas's shorter side over 32", 
 test("writes a placement as a transform, with the scale only when scaled", () => {
   expect(writeTransform({ x: 690, y: 270, scale: 16.875 })).toBe("translate(690 270) scale(16.875)");
   expect(writeTransform({ x: 16, y: 16, scale: 1 })).toBe("translate(16 16)");
+});
+
+/** Sharadox with a gold brand gradient in both drawn styles. */
+const golden = (() => {
+  const value = JSON.parse(
+    readFileSync(join(process.cwd(), "source/configuration-read/test-fixture/sharadox.json"), "utf8"),
+  ) as { colorStyles: object[] };
+  const gradient = (first: string, last: string) => ({
+    x1: 0,
+    y1: 0,
+    x2: 1,
+    y2: 1,
+    stops: [
+      { offset: 0, color: first },
+      { offset: 1, color: last, opacity: 0.5 },
+    ],
+  });
+  const [black, white, inherit] = value.colorStyles;
+  return new BrandDesign(
+    readConfiguration(
+      mergeConfiguration(value, {
+        colorStyles: [
+          mergeConfiguration(black, { gradients: { brand: gradient("#8d6a2b", "#fff4cc") } }),
+          mergeConfiguration(white, { gradients: { brand: gradient("#6b4f1d", "#c9a24e") } }),
+          inherit,
+        ],
+      }),
+    ),
+  );
+})();
+
+test("gives a palette's gradient in a color style (the dark style's for a pair), and whether any style has one", () => {
+  expect(golden.gradient("black", "brand")?.stops[0]?.color).toBe("#8d6a2b");
+  expect(golden.gradient("inherit", "brand")?.stops[0]?.color).toBe("#8d6a2b");
+  expect(golden.gradient("black", "foreground")).toBeUndefined();
+  expect(golden.hasGradient("brand")).toBe(true);
+  expect(golden.hasGradient("foreground")).toBe(false);
+  expect(design.hasGradient("brand")).toBe(false);
+});
+
+test("names, reads and resolves a gradient stop's color token", () => {
+  expect(golden.stopToken("brand", 1)).toBe("{brand#1}");
+  expect(golden.paletteOfToken("{brand#1}")).toBe("brand#1");
+  expect(golden.paletteOfToken("{brand#2}")).toBeUndefined();
+  expect(golden.paletteOfToken("{foreground#0}")).toBeUndefined();
+  expect(golden.paletteOfToken("{accent#0}")).toBeUndefined();
+  expect(golden.hex("white", "brand#1")).toBe("#c9a24e");
+  expect(golden.hex("inherit", "brand#0")).toBe("#8d6a2b");
+  expect(() => golden.hex("black", "foreground#0")).toThrow("the color style `black` has no `foreground#0`");
+  expect(
+    golden.resolve(
+      element("stop", [
+        ["stop-color", "{brand#0}"],
+        ["fill", "{brand}"],
+      ]),
+      "white",
+    ),
+  ).toEqual(
+    element("stop", [
+      ["stop-color", "#6b4f1d"],
+      ["fill", "#000000"],
+    ]),
+  );
+});
+
+test("paints a gradient palette across a box, a flat one with its token", () => {
+  expect(golden.paint("brand", 32, 30)).toBe("{brand 0 0 32 30}");
+  expect(golden.paint("foreground", 32, 30)).toBe("{foreground}");
 });

@@ -28,6 +28,8 @@ const inherit = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fil
 test("names a component after its folder, every word in Pascal case", () => {
   expect(componentName(["icon", "rounded", "inherit", "brand"])).toBe("IconRoundedInheritBrand");
   expect(componentName(["design", "name", "left-to-right", "16x9"])).toBe("DesignNameLeftToRight16x9");
+  // A digit's folder starts with a digit: the name starts with "Digit".
+  expect(componentName(["5", "left-to-right", "sans-serif"])).toBe("Digit5LeftToRightSansSerif");
 });
 
 test("writes a component drawing the SVG inline, with light-dark() colors instead of the style sheet", () => {
@@ -63,5 +65,22 @@ test("writes index.tsx beside every index.svg and formats them", async () => {
     "node",
     expect.arrayContaining(["--write", "source/name/index.tsx"]),
     repository,
+  );
+});
+
+test("writes paint servers, photos and clip paths: their stop colors as light-dark() values, their attributes in JSX", () => {
+  const svg = `<svg viewBox="0 0 2 2" fill="url(#brand-inherit)">
+  <style>
+    :root > defs > linearGradient > stop { stop-color: rgb(0 0 0); }
+
+    @media (prefers-color-scheme: dark) {
+      :root > defs > linearGradient > stop { stop-color: rgb(255 255 255); }
+    }
+  </style>
+  <defs><linearGradient id="brand-inherit" gradientUnits="userSpaceOnUse"><stop offset="0" stop-opacity="0.5" /></linearGradient></defs>
+  <g clip-path="url(#corner)"><clipPath id="corner"><rect x="0" /></clipPath><image href="data:image/jpeg;base64,AA==" preserveAspectRatio="xMidYMid slice" /></g>
+</svg>`;
+  expect(writeComponent(["icon", "square", "inherit", "brand"], svg)).toContain(
+    `<defs><linearGradient id="brand-inherit" gradientUnits="userSpaceOnUse"><stop offset="0" stopOpacity="0.5" style={{ stopColor: "light-dark(rgb(0 0 0), rgb(255 255 255))" }} /></linearGradient></defs><g clipPath="url(#corner)"><clipPath id="corner"><rect x="0" /></clipPath><image href="data:image/jpeg;base64,AA==" preserveAspectRatio="xMidYMid slice" /></g>`,
   );
 });

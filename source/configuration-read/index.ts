@@ -1,4 +1,9 @@
-import type { Backgrounds, Configuration } from "@sharadox/brand-generator-web-library/configuration/type";
+import type {
+  Backgrounds,
+  Configuration,
+  GradientSettings,
+  LogotypeSettings,
+} from "@sharadox/brand-generator-web-library/configuration/type";
 
 /** The shape a configuration value must have. */
 type Shape =
@@ -70,6 +75,48 @@ const LABELED: Shape = {
     "backgrounds?": BACKGROUNDS,
   },
 };
+const CMYK: Shape = { list: "number", length: 4 };
+const GRADIENT: Shape = {
+  object: {
+    "angle?": "number",
+    "x1?": "number",
+    "y1?": "number",
+    "x2?": "number",
+    "y2?": "number",
+    stops: { list: { object: { offset: "number", color: "string", "opacity?": "number", "cmyk?": CMYK } } },
+  },
+};
+const PHRASE_LINE: Shape = {
+  object: {
+    "phrase?": "string",
+    "typeface?": "string",
+    "weight?": "string",
+    "casing?": "string",
+    "palette?": "string",
+    "size?": "number",
+    "letterSpacing?": "number",
+    "lineHeight?": "number",
+    "gap?": "number",
+  },
+};
+const LOGOTYPE: Shape = {
+  object: {
+    "folder?": "string",
+    phrase: "string",
+    palette: "string",
+    "phrasePalette?": "string",
+    "phraseScale?": "number",
+    "placement?": "string",
+    gap: "number",
+    addGap: "number",
+    "add?": { list: { either: ["string", PHRASE_SELECTION] } },
+    directions: STRINGS,
+    cornerStyles: STRINGS,
+    colorStyles: STRINGS,
+    exports: EXPORTS,
+    "backgrounds?": BACKGROUNDS,
+  },
+};
 const CONFIGURATION: Shape = {
   object: {
     fonts: "string",
@@ -81,14 +128,15 @@ const CONFIGURATION: Shape = {
         object: {
           name: "string",
           "colors?": { record: "string" },
-          "cmyk?": { record: { list: "number", length: 4 } },
+          "cmyk?": { record: CMYK },
+          "gradients?": { record: GRADIENT },
           "light?": "string",
           "dark?": "string",
         },
       },
     },
     cornerStyles: { list: { object: { name: "string", radius: "number" } } },
-    typefaces: { list: { object: { name: "string", family: "string", file: "string" } } },
+    typefaces: { list: { object: { name: "string", family: "string", file: "string", "style?": "string" } } },
     weights: { list: { object: { name: "string", value: "number", file: "string" } } },
     padding: "number",
     canvases: {
@@ -99,6 +147,7 @@ const CONFIGURATION: Shape = {
           height: "number",
           "assetWidth?": "number",
           "print?": { object: { bleed: "number", safe: "number", translucent: "string" } },
+          "radius?": "number",
         },
       },
     },
@@ -107,6 +156,7 @@ const CONFIGURATION: Shape = {
     icon: {
       object: {
         palette: "string",
+        "palettes?": STRINGS,
         cornerStyles: STRINGS,
         colorStyles: STRINGS,
         exports: EXPORTS,
@@ -114,7 +164,35 @@ const CONFIGURATION: Shape = {
       },
     },
     background: {
-      object: { palette: "string", cornerStyles: STRINGS, colorStyles: STRINGS, canvases: STRINGS, exports: EXPORTS },
+      object: {
+        palette: "string",
+        cornerStyles: STRINGS,
+        colorStyles: STRINGS,
+        canvases: STRINGS,
+        exports: EXPORTS,
+        "photos?": {
+          list: {
+            object: {
+              colorStyle: "string",
+              canvas: "string",
+              file: "string",
+              "print?": "string",
+              "overlays?": {
+                list: {
+                  object: {
+                    palette: "string",
+                    "opacity?": "number",
+                    "x?": "number",
+                    "y?": "number",
+                    "width?": "number",
+                    "height?": "number",
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
     },
     phrases: {
       list: {
@@ -130,23 +208,14 @@ const CONFIGURATION: Shape = {
           exports: EXPORTS,
           "backgrounds?": BACKGROUNDS,
           "labeled?": LABELED,
+          "letterSpacing?": "number",
+          "lines?": { list: PHRASE_LINE },
+          "lineHeight?": "number",
+          "align?": "string",
         },
       },
     },
-    "logotype?": {
-      object: {
-        phrase: "string",
-        palette: "string",
-        gap: "number",
-        addGap: "number",
-        "add?": { list: { either: ["string", PHRASE_SELECTION] } },
-        directions: STRINGS,
-        cornerStyles: STRINGS,
-        colorStyles: STRINGS,
-        exports: EXPORTS,
-        "backgrounds?": BACKGROUNDS,
-      },
-    },
+    "logotype?": { either: [LOGOTYPE, { list: LOGOTYPE }] },
     characters: { object: { exports: EXPORTS, "backgrounds?": BACKGROUNDS } },
     "print?": {
       object: {
@@ -155,6 +224,7 @@ const CONFIGURATION: Shape = {
         registryName: "string",
         date: { list: "number", length: 3 },
         "producer?": "string",
+        "cards?": { list: { object: { folder: "string", front: "string", back: "string" } } },
       },
     },
   },
@@ -208,6 +278,26 @@ export const TEXT_DIRECTIONS = ["left-to-right", "right-to-left", "top-to-bottom
 /** The directions a logotype can be laid out in. */
 export const LOGOTYPE_DIRECTIONS = ["left-to-right", "right-to-left", "top-to-bottom", "bottom-to-top"];
 const CASINGS = ["lowercase", "uppercase", "text", "emphasis"];
+/** How a multi-line phrase's lines line up. */
+export const ALIGNMENTS = ["start", "center", "end"];
+const KEBAB_FOLDERS = /^[a-z0-9-]+(?:\/[a-z0-9-]+)*$/;
+
+/**
+ * The configured logotypes, as a list (none, one or several).
+ *
+ * @example
+ * logotypeList(configuration).map(({ phrase }) => phrase); // ["name"]
+ */
+export function logotypeList(configuration: Configuration): LogotypeSettings[] {
+  const { logotype } = configuration;
+  if (logotype === undefined) return [];
+  return Array.isArray(logotype) ? logotype : [logotype];
+}
+
+/** A gradient's shape: its line and its stops' offsets and opacities (two gradients of one pair must share it). */
+function gradientShape({ angle, x1, y1, x2, y2, stops }: GradientSettings): string {
+  return JSON.stringify([angle, x1, y1, x2, y2, stops.map(({ offset, opacity }) => [offset, opacity ?? 1])]);
+}
 
 /**
  * Reads a brand configuration (parsed JSON): refuses unknown keys, missing keys, values of the wrong kind and every
@@ -250,6 +340,37 @@ function check(configuration: Configuration): void {
       throw new Error(`the color style \`${style.name}\` needs both light and dark`);
     }
     known("palette", palettes, Object.keys(style.cmyk ?? {}));
+    for (const [palette, gradient] of Object.entries(style.gradients ?? {})) {
+      known("palette", palettes, [palette]);
+      const line = [gradient.x1, gradient.y1, gradient.x2, gradient.y2];
+      const byLine = line.every((value) => value !== undefined);
+      if ((gradient.angle === undefined) === !byLine || line.some((value) => value === undefined) === byLine) {
+        throw new Error(`the gradient of \`${palette}\` in \`${style.name}\` needs an angle or x1, y1, x2 and y2`);
+      }
+      const offsets = gradient.stops.map(({ offset }) => offset);
+      if (offsets.length < 2 || offsets.some((offset, index) => offset < (offsets[index - 1] ?? 0) || offset > 1)) {
+        throw new Error(
+          `the gradient of \`${palette}\` in \`${style.name}\` needs at least two stops in order, from 0 to 1`,
+        );
+      }
+    }
+  }
+  for (const style of configuration.colorStyles) {
+    if (style.light === undefined || style.dark === undefined) continue;
+    const [light, dark] = [style.light, style.dark].map(
+      (name) => configuration.colorStyles.find((other) => other.name === name)!.gradients ?? {},
+    ) as [Record<string, GradientSettings>, Record<string, GradientSettings>];
+    for (const palette of palettes) {
+      const [a, b] = [light[palette], dark[palette]];
+      if ((a && gradientShape(a)) !== (b && gradientShape(b))) {
+        throw new Error(
+          `the color styles \`${style.light}\` and \`${style.dark}\` of \`${style.name}\` paint \`${palette}\` differently`,
+        );
+      }
+    }
+  }
+  for (const typeface of configuration.typefaces) {
+    known("typeface style", ["normal", "italic"], typeface.style === undefined ? [] : [typeface.style]);
   }
   if (!configuration.cornerStyles.some(({ radius }) => radius === 0)) {
     throw new Error("a corner style with radius 0 is needed: inputs are drawn in it");
@@ -269,12 +390,40 @@ function check(configuration: Configuration): void {
     known("logotype direction", LOGOTYPE_DIRECTIONS, selection.directions ?? []);
   };
   for (const canvas of configuration.canvases) {
+    if ((canvas.radius ?? 0) < 0) throw new Error(`the canvas \`${canvas.name}\` has a negative radius`);
     if (!canvas.print) continue;
     known("palette", palettes, [canvas.print.translucent]);
     if (!configuration.print) throw new Error(`the print canvas \`${canvas.name}\` needs \`print\``);
   }
   const { icon, background } = configuration;
-  known("palette", palettes, [icon.palette, background.palette]);
+  known("palette", palettes, [icon.palette, ...(icon.palettes ?? []), background.palette]);
+  const photographed: string[] = [];
+  for (const photo of background.photos ?? []) {
+    known("color style", styles, [photo.colorStyle]);
+    if (configuration.colorStyles.find(({ name }) => name === photo.colorStyle)!.light !== undefined) {
+      throw new Error(`a photo needs a color style with colors of its own, not \`${photo.colorStyle}\``);
+    }
+    known("canvas", canvases, [photo.canvas]);
+    const key = `${photo.colorStyle} ${photo.canvas}`;
+    if (photographed.includes(key)) throw new Error(`two photos for \`${photo.canvas}\` in \`${photo.colorStyle}\``);
+    photographed.push(key);
+    const overlays = photo.overlays ?? [];
+    known(
+      "palette",
+      palettes,
+      overlays.map(({ palette }) => palette),
+    );
+    const printed = configuration.canvases.find(({ name }) => name === photo.canvas)?.print !== undefined;
+    if (printed && photo.print === undefined) {
+      throw new Error(`the photo of the print canvas \`${photo.canvas}\` needs its \`print\` file`);
+    }
+    if (!printed && photo.print !== undefined) {
+      throw new Error(`the photo of \`${photo.canvas}\` is not printed: it has no \`print\` file`);
+    }
+    if (printed && overlays.length) {
+      throw new Error(`print has no transparency: put the overlays of \`${photo.canvas}\` into its photos`);
+    }
+  }
   known("corner style", corners, [...icon.cornerStyles, ...background.cornerStyles]);
   known("color style", styles, [...icon.colorStyles, ...background.colorStyles]);
   backgrounds(icon.backgrounds);
@@ -291,6 +440,25 @@ function check(configuration: Configuration): void {
     known("color style", styles, phrase.colorStyles);
     known("palette", palettes, phrase.palettes);
     backgrounds(phrase.backgrounds);
+    if (phrase.lines) {
+      known("line alignment", ALIGNMENTS, [phrase.align ?? "start"]);
+      if (phrase.directions.some((direction) => direction !== "left-to-right")) {
+        throw new Error(`the phrase \`${phrase.name}\` has lines: left to right only`);
+      }
+      if (phrase.labeled) throw new Error(`the phrase \`${phrase.name}\` has lines: it can't be labeled`);
+      for (const line of phrase.lines) {
+        known("typeface", typefaces, line.typeface === undefined ? [] : [line.typeface]);
+        known("weight", weights, line.weight === undefined ? [] : [line.weight]);
+        known("casing", CASINGS, line.casing === undefined ? [] : [line.casing]);
+        known("palette", palettes, line.palette === undefined ? [] : [line.palette]);
+        if (line.phrase === undefined) continue;
+        const source = configuration.phrases.find(({ name }) => name === line.phrase);
+        known("phrase", source ? [line.phrase] : [], [line.phrase]);
+        if (source === phrase || source!.lines?.some((other) => other.phrase !== undefined)) {
+          throw new Error(`the phrase \`${phrase.name}\` can't take its lines from \`${line.phrase}\``);
+        }
+      }
+    }
     const labeled = phrase.labeled;
     if (!labeled) continue;
     known("typeface", typefaces, [labeled.typeface]);
@@ -315,8 +483,14 @@ function check(configuration: Configuration): void {
     }
     backgrounds(labeled.backgrounds);
   }
-  const { logotype } = configuration;
-  if (logotype) {
+  const folders: string[] = [];
+  for (const logotype of logotypeList(configuration)) {
+    const folder = logotype.folder ?? "logotype";
+    if (!/^[a-z0-9-]+$/.test(folder)) throw new Error(`a logotype folder is kebab-case: \`${folder}\``);
+    if (folders.includes(folder)) throw new Error(`two logotypes are written to \`${folder}\``);
+    folders.push(folder);
+    known("logotype placement", ["canvas", "icon"], [logotype.placement ?? "canvas"]);
+    known("palette", palettes, [logotype.phrasePalette ?? logotype.palette]);
     const phrases = configuration.phrases.map(({ name }) => name);
     const added = logotype.add ?? [];
     known("phrase", phrases, [
@@ -336,5 +510,8 @@ function check(configuration: Configuration): void {
     known("corner style", corners, logotype.cornerStyles);
     known("color style", styles, logotype.colorStyles);
     backgrounds(logotype.backgrounds);
+  }
+  for (const card of configuration.print?.cards ?? []) {
+    if (!KEBAB_FOLDERS.test(card.folder)) throw new Error(`a card folder is kebab-case folders: \`${card.folder}\``);
   }
 }

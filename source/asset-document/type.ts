@@ -15,6 +15,8 @@ export interface Layers {
   /** The `template` group's stroke width (`0.05` or `calc(0.05 * 33.75)`). */
   guideStrokeWidth: string;
   template: XmlNode[];
+  /** Placed on canvases as an asset of this size would be (its scale), then centered (default: its own size). */
+  fit?: [number, number];
 }
 
 /** One file set to write: its folder (under `source/`), color style, tree with palette tokens, size and exports. */

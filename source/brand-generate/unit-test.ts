@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { expect, test, vi } from "vitest";
-import type { Configuration } from "@sharadox/brand-generator-web-library/configuration/type";
+import type { Configuration, LogotypeSettings } from "@sharadox/brand-generator-web-library/configuration/type";
 import { generateBrand } from "@sharadox/brand-generator-web-library/brand-generate";
 import { checkBrand } from "@sharadox/brand-generator-web-library/brand-check";
 
@@ -64,7 +64,7 @@ function brand(value: Configuration, inputs: Record<string, string>) {
   writeFileSync(join(input, "index.json"), JSON.stringify(value));
   for (const [path, text] of Object.entries(inputs)) {
     mkdirSync(join(input, path, ".."), { recursive: true });
-    writeFileSync(join(input, path), text);
+    writeFileSync(join(input, path), path.endsWith(".jpg") ? Buffer.from(text, "latin1") : text);
   }
   symlinkSync(join(engine, "node_modules"), join(repository, "node_modules"));
   writeFileSync(
@@ -204,4 +204,129 @@ test("names the image cache after the brand's package", { timeout: 120_000 }, as
   await generateBrand({ repository, images: false, components: false, run: programs(), log: () => {} });
   vi.unstubAllEnvs();
   expect(existsSync(join(home, "brand-generator-web-library/image-cache/test-brand-web-library"))).toBe(false);
+});
+
+/** The small brand in gold (a gradient with print colors), on a photo, with a two-sided card and a second logotype. */
+function golden(): Configuration {
+  const value = configuration();
+  const gold = {
+    angle: 90,
+    stops: [
+      { offset: 0, color: "#c9a24e", cmyk: [12, 29, 73, 17] as [number, number, number, number] },
+      { offset: 1, color: "#f6e3a8", cmyk: [3, 8, 37, 0] as [number, number, number, number] },
+    ],
+  };
+  const card = "background/business-card/square/black/background";
+  return {
+    ...value,
+    colorStyles: value.colorStyles.map((style) => (style.colors ? { ...style, gradients: { brand: gold } } : style)),
+    icon: {
+      ...value.icon,
+      colorStyles: ["black", "inherit"],
+      backgrounds: { cornerStyles: ["square"], canvases: { "1x1": ["black"] } },
+    },
+    background: {
+      ...value.background,
+      photos: [
+        {
+          colorStyle: "black",
+          canvas: "1x1",
+          file: "background/photo/1x1.jpg",
+          overlays: [{ palette: "background", opacity: 0.3 }],
+        },
+        {
+          colorStyle: "black",
+          canvas: "business-card",
+          file: "background/photo/card.jpg",
+          print: "background/photo/card-print.jpg",
+        },
+      ],
+    },
+    logotype: [value.logotype as LogotypeSettings, { ...(value.logotype as LogotypeSettings), folder: "share-card" }],
+    print: {
+      ...full.print!,
+      cards: [
+        {
+          folder: "business-card/square/black",
+          front: `name/left-to-right/sans-serif/emphasis/emphasis/black/brand/add/${card}`,
+          back: `name/left-to-right/sans-serif/emphasis/emphasis/black/brand/add/${card}`,
+        },
+      ],
+    },
+  };
+}
+
+const photos = {
+  "background/photo/1x1.jpg": readFileSync(join(engine, "source/pdf-write/test-fixture/rgb.jpg"), "latin1"),
+  "background/photo/card.jpg": readFileSync(join(engine, "source/pdf-write/test-fixture/rgb.jpg"), "latin1"),
+  "background/photo/card-print.jpg": readFileSync(join(engine, "source/pdf-write/test-fixture/cmyk.jpg"), "latin1"),
+};
+
+test(
+  "paints gradients, lays photos under the assets, prints two-sided cards and writes every logotype",
+  { timeout: 120_000 },
+  async () => {
+    const repository = brand(golden(), {
+      "icon/square/black/brand/add/template/inkscape.svg": icon,
+      "name/index.txt": "Sharadox",
+      ...photos,
+    });
+    const cache = join(repository, "cache");
+    await generateBrand({ repository, components: false, run: programs(), log: () => {}, workers: 2, cache });
+    const source = join(repository, "source");
+    const square = readFileSync(join(source, "icon/square/black/brand/index.svg"), "utf8");
+    expect(square).toContain('id="brand-black-0-0-32-32"');
+    expect(square).toContain('fill="url(#brand-black-0-0-32-32)"');
+    const inherit = readFileSync(join(source, "icon/square/inherit/brand/index.svg"), "utf8");
+    expect(inherit).toMatch(/stop:first-of-type \{\s+stop-color: rgb\(201 162 78\);/);
+    const onPhoto = readFileSync(
+      join(source, "icon/square/black/brand/add/background/1x1/square/black/background/index.svg"),
+      "utf8",
+    );
+    expect(onPhoto).toContain('href="data:image/jpeg;base64,');
+    expect(onPhoto).toContain('fill-opacity="0.3"');
+    const pdf = readFileSync(join(source, "business-card/square/black/index.pdf")).toString("latin1");
+    expect(pdf).toContain("/Count 2");
+    expect(pdf).toContain("/Subtype /Image");
+    expect(pdf).toContain("/ShadingType 2");
+    expect(existsSync(join(source, "share-card/left-to-right"))).toBe(true);
+    expect(readFileSync(join(source, "generator/checksum.txt"), "utf8")).toContain(
+      "business-card/square/black/index.pdf",
+    );
+  },
+);
+
+test("refuses a card without its sides on one print canvas, and a stop without its print color", async () => {
+  const inputs = { "icon/square/black/brand/add/template/inkscape.svg": icon, "name/index.txt": "Sharadox", ...photos };
+  const generate = (value: Configuration) => {
+    const repository = brand(value, inputs);
+    return generateBrand({ repository, images: false, components: false, run: programs(), log: () => {} });
+  };
+  const card = (front: string, back: string): Configuration => {
+    const value = golden();
+    return { ...value, print: { ...value.print!, cards: [{ folder: "card", front, back }] } };
+  };
+  const front =
+    "name/left-to-right/sans-serif/emphasis/emphasis/black/brand/add/background/business-card/square/black/background";
+  await expect(generate(card("icon/square/black/brand", front))).rejects.toThrow(
+    "the card `card` side `icon/square/black/brand` is not an asset on a print canvas",
+  );
+  await expect(generate(card(front, "nothing"))).rejects.toThrow(
+    "the card `card` side `nothing` is not an asset on a print canvas",
+  );
+  const value = golden();
+  value.colorStyles = value.colorStyles.map((style) =>
+    style.name === "black"
+      ? {
+          ...style,
+          gradients: {
+            brand: {
+              ...style.gradients!.brand!,
+              stops: style.gradients!.brand!.stops.map((stop) => ({ ...stop, cmyk: undefined })),
+            },
+          },
+        }
+      : style,
+  );
+  await expect(generate(value)).rejects.toThrow("the color style `black` has no CMYK color for the stop 0 of `brand`");
 });
