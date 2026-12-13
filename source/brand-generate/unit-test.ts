@@ -34,7 +34,17 @@ function configuration(): Configuration {
         colorStyles: ["black"],
         backgrounds: { cornerStyles: ["square"], canvases: { "business-card": ["black"] } },
         exports,
+        // A text label in the name's own font: the font is loaded once.
+        labeled: {
+          ...full.phrases[4]!.labeled!,
+          labels: [{ text: "Name", extent: "whole", side: "bottom" }],
+          weight: "emphasis",
+          qr: undefined,
+          colorStyles: ["black"],
+          backgrounds: undefined,
+        },
       },
+      { ...full.phrases[1]!, colorStyles: ["black"], backgrounds: undefined, exports: { png: false } },
     ],
     logotype: {
       ...full.logotype!,
@@ -88,9 +98,13 @@ test(
     const repository = brand(configuration(), {
       "icon/square/black/brand/add/template/inkscape.svg": icon,
       "name/index.txt": "Sharadox",
+      "design/name/index.txt": "Design",
       "text/separator/index/index.txt": "|",
+      "default/index.txt": "not an asset",
+      "website/index.txt": "an input of no asset",
     });
     mkdirSync(join(repository, "source/z"));
+    mkdirSync(join(repository, "source/website"));
     const run = programs();
     const log = vi.fn();
     await generateBrand({ repository, run, log, workers: 2, cache: join(repository, "cache") });
@@ -101,6 +115,9 @@ test(
     expect(readFileSync(join(square, "index.tsx"), "utf8")).toContain("export function IconSquareBlackBrand(");
     expect(existsSync(join(source, "icon/square/inherit/brand/inkscape.svg"))).toBe(false);
     expect(existsSync(join(source, "z"))).toBe(false);
+    expect(existsSync(join(source, "website"))).toBe(false);
+    const design = join(source, "design/name/left-to-right/sans-serif/emphasis/emphasis/black/brand");
+    expect(existsSync(join(design, "inkscape.svg")) && !existsSync(join(design, "index.png"))).toBe(true);
     const card = join(
       source,
       "name/left-to-right/sans-serif/emphasis/emphasis/black/brand/add/background/business-card/square/black/background",
@@ -151,7 +168,11 @@ test("generates a brand without an icon, on the default background", { timeout: 
     messages.push(String(text));
     return true;
   });
-  await generateBrand({ repository, images: false, run: programs(), cache: join(repository, "cache") });
+  const home = mkdtempSync(join(tmpdir(), "brand-generate-home-"));
+  vi.stubEnv("XDG_CACHE_HOME", undefined);
+  vi.stubEnv("HOME", home);
+  await generateBrand({ repository, images: false, run: programs() });
+  vi.unstubAllEnvs();
   write.mockRestore();
   expect(messages).toContain("icon and logotype: no icon input, not generated\n");
   expect(existsSync(join(repository, "source/background/1x1/square/black/background/index.svg"))).toBe(true);

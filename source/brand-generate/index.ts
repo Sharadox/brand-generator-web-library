@@ -115,16 +115,11 @@ export async function generateBrand(options: BrandGenerateOptions): Promise<void
       continue;
     }
     mkdirSync(dirname(to), { recursive: true });
-    moveFolder(from, to);
+    renameSync(from, to);
   }
 
-  const seen = new Set<string>();
-  const unique = documents.filter((document) => {
-    const key = document.folder.join("/");
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  // A folder made twice is written once, as it was made first.
+  const unique = [...new Map(documents.toReversed().map((document) => [document.folder.join("/"), document])).values()];
   const jobs: ImageJob[] = [];
   const indexes: string[] = [];
   for (const document of unique) {
@@ -260,12 +255,3 @@ function brandName(repository: string): string {
   return name?.replace(/^@[^/]+\//, "") ?? basename(repository);
 }
 
-/** Moves a folder; across file systems, copies it and deletes the original. */
-function moveFolder(from: string, to: string): void {
-  try {
-    renameSync(from, to);
-  } catch {
-    cpSync(from, to, { recursive: true });
-    rmSync(from, { recursive: true });
-  }
-}

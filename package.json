@@ -6,6 +6,9 @@
   "license": "SEE LICENSE IN LICENSE.md",
   "author": "Sharadox <contact@sharadox.com>",
   "type": "module",
+  "bin": {
+    "brand-generate": "./distribution/brand-generate/entry/index.js"
+  },
   "exports": {
     "./*/type": {
       "sharadox-source": "./source/*/type.ts",

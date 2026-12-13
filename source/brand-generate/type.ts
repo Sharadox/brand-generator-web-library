@@ -6,7 +6,7 @@ export interface BrandGenerateOptions {
   images?: boolean;
   /** Parallel Inkscape exports (default: the processors minus 2, at least 1). */
   workers?: number;
-  /** Where the image cache lives (default `$XDG_CACHE_HOME` or `~/.cache`, then `brand-generator-web-library/image-cache/<package name without its scope>`). */
+  /** Where the image cache lives (default `$XDG_CACHE_HOME` or `~/.cache`, then `brand-generator-web-library/image-cache/<package name without its scope>`); on the same file system as the brand. */
   cache?: string;
   /** Write a React component beside every `index.svg` (default true). */
   components?: boolean;
