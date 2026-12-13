@@ -15,7 +15,7 @@ export function mergeConfiguration(base: unknown, patch: unknown): unknown {
   const result: Record<string, unknown> = { ...base };
   for (const [key, value] of Object.entries(patch)) {
     if (value === null) delete result[key];
-    else result[key] = key in result ? mergeConfiguration(result[key], value) : value;
+    else result[key] = mergeConfiguration(key in result ? result[key] : {}, value);
   }
   return result;
 }

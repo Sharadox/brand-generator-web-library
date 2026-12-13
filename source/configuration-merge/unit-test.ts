@@ -11,3 +11,7 @@ test("merges a JSON Merge Patch: objects key by key, null removes, the rest repl
   });
   expect(mergeConfiguration([1], { a: 1 })).toEqual({ a: 1 });
 });
+
+test("leaves the nulls of an added object out, as merging over nothing does", () => {
+  expect(mergeConfiguration({}, { add: { backgrounds: null, gap: 8 } })).toEqual({ add: { gap: 8 } });
+});

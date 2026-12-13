@@ -54,3 +54,7 @@ test("refuses what it cannot read", () => {
   expect(() => readXml("<svg>&nope;</svg>")).toThrow("unknown entity &nope;");
   expect(() => readXml("<p:svg/>")).toThrow("unknown namespace prefix p");
 });
+
+test("keeps only a leaf's first text: a CDATA section after a comment is no text", () => {
+  expect(readXml("<style><!-- c --><![CDATA[a>b]]></style>")).toEqual({ name: "style", attributes: [], children: [] });
+});

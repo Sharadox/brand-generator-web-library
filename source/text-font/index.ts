@@ -101,7 +101,7 @@ export class TextFont {
       else contours.at(-1)!.push([current, [command.x1, command.y1], [command.x2, command.y2], point]);
       current = point;
     }
-    return contours;
+    return contours.filter((contour) => contour.length);
   }
 }
 
@@ -122,7 +122,6 @@ function writeOutline(contours: Segment[][], minimum: number, scale: number): st
   const xy = ([x, y]: Point) => `${writeNumber((x - minimum) * scale)} ${writeNumber(BASELINE - y * scale)}`;
   const parts: string[] = [];
   for (const contour of contours) {
-    if (!contour.length) continue;
     parts.push(`M ${xy(contour[0]![0]!)}`);
     for (const segment of contour) {
       const command = segment.length === 2 ? "L" : segment.length === 3 ? "Q" : "C";
@@ -165,7 +164,6 @@ export function extrema(values: number[]): number[] {
 
 function evaluate(values: number[], t: number): number {
   const u = 1 - t;
-  if (values.length === 2) return u * values[0]! + t * values[1]!;
   if (values.length === 3) return u * u * values[0]! + 2 * u * t * values[1]! + t * t * values[2]!;
   return u * u * u * values[0]! + 3 * u * u * t * values[1]! + 3 * u * t * t * values[2]! + t * t * t * values[3]!;
 }
