@@ -63,7 +63,9 @@
     "*.{json,md,yml,yaml,scss}": "prettier --write"
   },
   "dependencies": {
-    "@sharadox/web-library": "^0.11.1"
+    "@sharadox/web-library": "^0.11.1",
+    "harfbuzzjs": "^1.6.4",
+    "opentype.js": "^2.0.2"
   },
   "devDependencies": {
     "@sharadox/es-lint-configuration-web-library": "^0.1.3",
