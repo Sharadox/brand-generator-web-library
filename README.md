@@ -48,21 +48,65 @@ reuses every PNG whose `inkscape.svg` did not change (an image cache in `~/.cach
 ends by writing `source/generator/checksum.txt`: the SHA-256 of every generated file, which a test in the brand
 library checks on every commit. Output is deterministic.
 
+## Serve a brand's assets on a site
+
+A site serves the brand assets it uses as plain static files at `<domain>/source/<generated path>` (the same path as
+in the brand package: `distribution/<path>`, exported as `<package>/source/<path>`), never as pages. The
+`brand-asset-copy` command copies them from the installed brand library into the site's `public/source/`, from a
+`brand-asset.json` at the site's root:
+
+```json
+{
+  "package": "@sharadox/sharadox-brand-web-library",
+  "all": false,
+  "files": [
+    "icon/rounded/black/brand/add/background/square/black/background/192x192.png",
+    "icon/rounded/black/brand/add/background/square/black/background/512x512.png"
+  ]
+}
+```
+
+- `files`: the generated paths the site uses (application icons, logo files, share images, email logos). This is the
+  default and the owner's decision: each site serves only what it uses.
+- `all`: the one-line switch to serve every asset file of the package (SVG, PNG, ICO, PDF, TXT; never code, never the
+  editable `inkscape.svg`). **Leave it `false`:** for Sharadox that is about 134 MB, stored again by every Vercel
+  deployment (against Vercel's Deployment Storage limits and price), so turning it on needs the owner's yes first.
+
+A listed file the package doesn't have, an unsafe path (absolute, `..`, backslashes), an unknown key or a brand package
+that isn't installed fails the command, so a site never deploys without a file it links to.
+
+Wire it into the site's install, so every install (local, continuous integration, Vercel) has the files, also when
+Turborepo replays a cached build:
+
+```jsonc
+// package.json
+{
+  "devDependencies": { "@sharadox/brand-generator-web-library": "…" },
+  "scripts": { "prepare": "turborepo-configuration next-js-application && brand-asset-copy && (husky || true)" },
+}
+```
+
+The copies are build output, not source: the site's `.gitignore` ignores `public/source/` except its own folders
+(`/public/source/*`, then `!/public/source/photo/` and so on). Files dropped from the list stay in a local
+`public/source/` until it is deleted; fresh installs never have them.
+
 ## API
 
-| Import                      | Export                                                                                         | Description                                                                                                                   |
-| --------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| bin                         | `brand-generate [--no-image] [--no-component] [--workers <n>] [<dir>]`                         | Generates the brand library in the current (or given) folder                                                                  |
-| `…/brand-generate`          | `generateBrand({ repository, images?, components?, workers?, cache?, run?, log? })`            | The same from code                                                                                                            |
-| `…/brand-check`             | `checkBrand(repository)`, `writeChecksums(repository, folders)`, `CHECKSUM_FILE`               | Compares the generated files with `source/generator/checksum.txt`: `{ missing, changed, unlisted }`, all empty when untouched |
-| `…/component-write`         | `componentName(folder)`, `writeComponent(folder, svg)`, `writeComponents(repository, folders)` | The React component of an `index.svg`: `IconRoundedInheritBrand` for `source/icon/rounded/inherit/brand/`                     |
-| `…/configuration-read`      | `readConfiguration(value)`                                                                     | Checks a brand configuration (every key and name) and returns it typed (`configuration/type`: `Configuration`)                |
-| `…/configuration-merge`     | `mergeConfiguration(base, patch)`                                                              | JSON Merge Patch (RFC 7386): one brand's configuration as another plus what differs                                           |
-| `…/brand-design`            | `BrandDesign`                                                                                  | A configuration's color styles, palettes, canvases and corner radii                                                           |
-| `…/pdf-write`               | `writePdf(svg, options)`                                                                       | A production SVG on a print canvas as PDF/X-1a:2001 in CMYK (bleed, trim box, output intent)                                  |
-| `…/qr-code-encode`          | `encodeQrCode(content, level, version?)`                                                       | A QR code, module for module as the Rust crate `qrcode` 0.15 (`qr-code-*` folders hold its steps)                             |
-| `…/text-font`               | `TextFont`, `FONT_SIZE`, `BASELINE`, `LINE_HEIGHT`, `LINE_INSET`                               | A font's shaping (HarfBuzz) and outlines (opentype.js) on the 32-unit text grid                                               |
-| `…/xml-read`, `…/xml-write` | `readXml(text)`, `writeXml(node)`                                                              | The small XML reader and writer the generator uses                                                                            |
+| Import                      | Export                                                                                                                                    | Description                                                                                                                   |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| bin                         | `brand-generate [--no-image] [--no-component] [--workers <n>] [<dir>]`                                                                    | Generates the brand library in the current (or given) folder                                                                  |
+| bin                         | `brand-asset-copy [<site folder>]`                                                                                                        | Copies the brand assets listed in the site's `brand-asset.json` into its `public/source/`                                     |
+| `…/brand-asset-copy`        | `copyBrandAssets({ root, configuration? })`, `readBrandAssetConfiguration(value)`, `BrandAssetError`, `BRAND_ASSET_FILE`, `SERVED_FOLDER` | The same from code: `{ source, files }`                                                                                       |
+| `…/brand-generate`          | `generateBrand({ repository, images?, components?, workers?, cache?, run?, log? })`                                                       | The same from code                                                                                                            |
+| `…/brand-check`             | `checkBrand(repository)`, `writeChecksums(repository, folders)`, `CHECKSUM_FILE`                                                          | Compares the generated files with `source/generator/checksum.txt`: `{ missing, changed, unlisted }`, all empty when untouched |
+| `…/component-write`         | `componentName(folder)`, `writeComponent(folder, svg)`, `writeComponents(repository, folders)`                                            | The React component of an `index.svg`: `IconRoundedInheritBrand` for `source/icon/rounded/inherit/brand/`                     |
+| `…/configuration-read`      | `readConfiguration(value)`                                                                                                                | Checks a brand configuration (every key and name) and returns it typed (`configuration/type`: `Configuration`)                |
+| `…/configuration-merge`     | `mergeConfiguration(base, patch)`                                                                                                         | JSON Merge Patch (RFC 7386): one brand's configuration as another plus what differs                                           |
+| `…/brand-design`            | `BrandDesign`                                                                                                                             | A configuration's color styles, palettes, canvases and corner radii                                                           |
+| `…/pdf-write`               | `writePdf(svg, options)`                                                                                                                  | A production SVG on a print canvas as PDF/X-1a:2001 in CMYK (bleed, trim box, output intent)                                  |
+| `…/qr-code-encode`          | `encodeQrCode(content, level, version?)`                                                                                                  | A QR code, module for module as the Rust crate `qrcode` 0.15 (`qr-code-*` folders hold its steps)                             |
+| `…/text-font`               | `TextFont`, `FONT_SIZE`, `BASELINE`, `LINE_HEIGHT`, `LINE_INSET`                                                                          | A font's shaping (HarfBuzz) and outlines (opentype.js) on the 32-unit text grid                                               |
+| `…/xml-read`, `…/xml-write` | `readXml(text)`, `writeXml(node)`                                                                                                         | The small XML reader and writer the generator uses                                                                            |
 
 Every step of a run is its own module (`icon-generate`, `background-generate`, `text-generate`, `logotype-generate`,
 `label-generate`, `asset-compose`, `production-convert`, `image-export`, `svg-format`…), exported for brands and tools
