@@ -1,14 +1,4 @@
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { availableParallelism, homedir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import type { AssetDocument } from "@sharadox/brand-generator-web-library/asset-document/type";
@@ -254,4 +244,3 @@ function brandName(repository: string): string {
     : undefined;
   return name?.replace(/^@[^/]+\//, "") ?? basename(repository);
 }
-
