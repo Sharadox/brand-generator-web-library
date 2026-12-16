@@ -1,11 +1,15 @@
 {
   "name": "@sharadox/brand-generator-web-library",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "description": "Generates a brand's asset library (icons, logotypes, names, backgrounds, QR codes, print cards) from hand-drawn inputs and a design configuration.",
   "private": false,
   "license": "SEE LICENSE IN LICENSE.md",
   "author": "Sharadox <contact@sharadox.com>",
   "type": "module",
+  "bin": {
+    "brand-generate": "./distribution/brand-generate/entry/index.js",
+    "brand-asset-copy": "./distribution/brand-asset-copy/entry/index.js"
+  },
   "exports": {
     "./*/type": {
       "sharadox-source": "./source/*/type.ts",
@@ -23,7 +27,9 @@
   "files": [
     "distribution",
     "LICENSE.md",
-    "source/license"
+    "source/license",
+    "llms.txt",
+    "CHANGELOG.md"
   ],
   "sideEffects": [
     "**/*.css"
@@ -34,14 +40,6 @@
   "packageManager": "pnpm@10.34.9",
   "publishConfig": {
     "access": "public"
-  },
-  "peerDependencies": {
-    "react": ">=19"
-  },
-  "peerDependenciesMeta": {
-    "react": {
-      "optional": true
-    }
   },
   "scripts": {
     "build": "library-build",
@@ -63,7 +61,8 @@
     "*.{json,md,yml,yaml,scss}": "prettier --write"
   },
   "dependencies": {
-    "@sharadox/web-library": "^0.11.1"
+    "harfbuzzjs": "^1.6.4",
+    "opentype.js": "^2.0.2"
   },
   "devDependencies": {
     "@sharadox/es-lint-configuration-web-library": "^0.1.3",
@@ -75,10 +74,12 @@
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.6",
+    "@types/opentype.js": "^1.3.10",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitest/coverage-v8": "^5.1.1",
     "eslint": "9.39.5",
+    "geist": "^1.10.0",
     "happy-dom": "^21.0.4",
     "husky": "^9.1.7",
     "lint-staged": "^17.6.2",
