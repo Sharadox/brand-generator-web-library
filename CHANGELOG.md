@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/brand-generator-web-library`, newest first.
 
+## 0.2.2
+
+The lockfile takes cross-spawn 7.1.2 and minimatch 11.0.13, past their security advisories.
+
 ## 0.2.1
 
 `&` and `<` in the editable text of `inkscape.svg` are escaped (an `&` made the file invalid XML, and Inkscape dropped
