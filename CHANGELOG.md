@@ -4,7 +4,7 @@ What changed in each version of `@sharadox/brand-generator-web-library`, newest 
 
 ## 0.3.0
 
-A logotype's `parts` option (default off): its icon and its phrase as two SVGs and components, cut at the middle of the space between them, which side by side draw exactly the logotype, so a site can make each its own link.
+A logotype's `parts` option (default off): its icon and its phrase as two SVGs and components, cut at the icon's edge (the icon's part exactly its square, so at a whole-pixel height the phrase's part starts on a pixel), which side by side draw exactly the logotype, pixel for pixel, so a site can make each its own link.
 
 ## 0.2.2
 
