@@ -262,6 +262,13 @@ export interface LogotypeSettings {
   placement?: string;
   /** The space between the icon and the phrase. */
   gap: number;
+  /**
+   * Also write each logotype's two parts (default off), so a site can make each its own link: `part/icon` and
+   * `part/phrase` in the logotype's folder, cut from the logotype's own drawing at the middle of the gap. Put side by
+   * side (one above the other for `top-to-bottom` and `bottom-to-top`) at the same height (width), they draw exactly
+   * the logotype. No images, no backgrounds, no added phrases: the SVGs and their components only.
+   */
+  parts?: boolean;
   /** The space between the logotype and an added phrase. */
   addGap: number;
   add?: AddedPhrase[];

@@ -463,3 +463,8 @@ test("refuses a card folder that is not kebab-case folders", () => {
     "a card folder is kebab-case folders: `Card`",
   );
 });
+
+test("reads a logotype's parts, and refuses them when they aren't true or false", () => {
+  expect((read({ logotype: { parts: true } })().logotype as { parts?: boolean }).parts).toBe(true);
+  expect(read({ logotype: { parts: "yes" } })).toThrow("configuration.logotype.parts must be a boolean");
+});
