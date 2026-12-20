@@ -264,7 +264,8 @@ export interface LogotypeSettings {
   gap: number;
   /**
    * Also write each logotype's two parts (default off), so a site can make each its own link: `part/icon` and
-   * `part/phrase` in the logotype's folder, cut from the logotype's own drawing at the middle of the gap. Put side by
+   * `part/phrase` in the logotype's folder, cut from the logotype's own drawing at the icon's edge
+   * (the icon's part is exactly its square, so at a whole-pixel height the phrase's part starts on a pixel). Put side by
    * side (one above the other for `top-to-bottom` and `bottom-to-top`) at the same height (width), they draw exactly
    * the logotype. No images, no backgrounds, no added phrases: the SVGs and their components only.
    */

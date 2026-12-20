@@ -164,17 +164,16 @@ function moved(node: XmlNode, x: number, y: number): XmlNode {
 }
 
 /**
- * A logotype cut in two at the middle of the space between its icon and its phrase (`parts`): the icon's part and the phrase's, each the whole
- * logotype's height (width, one above the other) and its own side of the cut, each drawing only its own.
+ * A logotype cut in two at its icon's edge (`parts`): the icon's part, exactly the icon's square, and the phrase's, the
+ * rest (the space between them goes with the phrase), each the whole logotype's height (width, one above the other)
+ * and drawing only its own. Cut there, the icon's part is as many whole pixels long as it is high at any whole-pixel
+ * height, so the phrase's part starts on a pixel and draws exactly as it does in the whole logotype.
  */
 function cutParts(
   whole: Layers,
   direction: string,
   iconAt: [number, number],
-  nameAt: [number, number],
   [iw, ih]: [number, number],
-  [nw, nh]: [number, number],
-  [insetTop, insetBottom]: [number, number],
   index: XmlNode[],
   template: XmlNode[],
 ): [string, Layers][] {
@@ -182,11 +181,7 @@ function cutParts(
   // Where each part starts along the logotype, and how long it is.
   const iconFirst = direction === "left-to-right" || direction === "top-to-bottom";
   const [iconStart, iconEnd] = across ? [iconAt[0], iconAt[0] + iw] : [iconAt[1], iconAt[1] + ih];
-  // Along a column, the phrase's line insets are space, not letters: the cut is at the middle of the space seen.
-  const [nameStart, nameEnd] = across
-    ? [nameAt[0], nameAt[0] + nw]
-    : [nameAt[1] + insetTop, nameAt[1] + nh - insetBottom];
-  const cut = iconFirst ? (iconEnd + nameStart) / 2 : (nameEnd + iconStart) / 2;
+  const cut = iconFirst ? iconEnd : iconStart;
   const length = across ? whole.width : whole.height;
   const spans: Record<string, [number, number]> = iconFirst
     ? { icon: [0, cut], phrase: [cut, length] }
@@ -353,9 +348,7 @@ function logotypes(
         template,
         ...(settings.placement === "icon" && { fit: [icon.width, icon.height] as [number, number] }),
       };
-      const parts = settings.parts
-        ? cutParts(alone, name, iconAt, nameAt, [iw, ih], [nw, nh], [insetTop, insetBottom], index, template)
-        : undefined;
+      const parts = settings.parts ? cutParts(alone, name, iconAt, [iw, ih], index, template) : undefined;
       for (const style of settings.colorStyles) {
         const folder = [
           settings.folder ?? "logotype",

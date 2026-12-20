@@ -185,8 +185,9 @@ uses them all):**
 - `logotype` as a list, each with its own `folder` (default `logotype`), `phrasePalette` (the phrase's palette,
   default the logotype's), `phraseScale`, and `placement: "icon"` (placed on canvases as the icon alone would be, then
   centered). A multi-line phrase lines up toward the icon (start, end, or centered above and below it). `parts: true`
-  also writes each logotype's two parts, `<logotype folder>/part/icon` and `…/part/phrase`, cut at the middle of the
-  space between the icon and the phrase: side by side (stacked for the column directions) at the same height (width)
+  also writes each logotype's two parts, `<logotype folder>/part/icon` and `…/part/phrase`, cut at the icon's edge (the
+  icon's part is exactly its square, the space goes with the phrase, so at any whole-pixel height the phrase's part
+  starts on a pixel and draws exactly as in the whole): side by side (stacked for the column directions) at the same height (width)
   they draw exactly the logotype, so a site can make each part its own link (SVGs and components only).
 - `print.cards`: `{ folder, front, back }`, a two-sided card: `<folder>/index.pdf` with two pages, the front and back
   being generated assets on one print canvas in one color style.
