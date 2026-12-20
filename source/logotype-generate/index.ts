@@ -135,6 +135,82 @@ function addPhrase(
   };
 }
 
+/** The guides' border of a part, `width` by `height`. */
+const border = (width: number, height: number) =>
+  element("rect", [
+    ["x", "0"],
+    ["y", "0"],
+    ["width", writeNumber(width)],
+    ["height", writeNumber(height)],
+    ["rx", "0"],
+    ["ry", "0"],
+    ["inkscape:label", "border"],
+  ]);
+
+/**
+ * Moves a drawn node (the phrase's group or the icon) by (x, y) more. Only the second part's node moves, and it never
+ * sits at the logotype's origin, so it has the transform the logotype gave it, starting with its translation
+ * (`translate`, `writeTransform`), which takes the move.
+ */
+function moved(node: XmlNode, x: number, y: number): XmlNode {
+  if (x === 0 && y === 0) return node;
+  const at = node.attributes.findIndex(([key]) => key === "transform");
+  const attributes = [...node.attributes];
+  const before = attributes[at]![1];
+  const start = /^translate\((\S+) (\S+)\)/.exec(before)!;
+  const shifted = `translate(${writeNumber(Number(start[1]) + x)} ${writeNumber(Number(start[2]) + y)})`;
+  attributes[at] = ["transform", `${shifted}${before.slice(start[0].length)}`];
+  return { ...node, attributes };
+}
+
+/**
+ * A logotype cut in two at the middle of the space between its icon and its phrase (`parts`): the icon's part and the phrase's, each the whole
+ * logotype's height (width, one above the other) and its own side of the cut, each drawing only its own.
+ */
+function cutParts(
+  whole: Layers,
+  direction: string,
+  iconAt: [number, number],
+  nameAt: [number, number],
+  [iw, ih]: [number, number],
+  [nw, nh]: [number, number],
+  [insetTop, insetBottom]: [number, number],
+  index: XmlNode[],
+  template: XmlNode[],
+): [string, Layers][] {
+  const across = direction === "left-to-right" || direction === "right-to-left";
+  // Where each part starts along the logotype, and how long it is.
+  const iconFirst = direction === "left-to-right" || direction === "top-to-bottom";
+  const [iconStart, iconEnd] = across ? [iconAt[0], iconAt[0] + iw] : [iconAt[1], iconAt[1] + ih];
+  // Along a column, the phrase's line insets are space, not letters: the cut is at the middle of the space seen.
+  const [nameStart, nameEnd] = across
+    ? [nameAt[0], nameAt[0] + nw]
+    : [nameAt[1] + insetTop, nameAt[1] + nh - insetBottom];
+  const cut = iconFirst ? (iconEnd + nameStart) / 2 : (nameEnd + iconStart) / 2;
+  const length = across ? whole.width : whole.height;
+  const spans: Record<string, [number, number]> = iconFirst
+    ? { icon: [0, cut], phrase: [cut, length] }
+    : { phrase: [0, cut], icon: [cut, length] };
+  // The whole's index and template list the phrase first, then the icon.
+  const own = { phrase: 0, icon: 1 } as const;
+  return (["icon", "phrase"] as const).map((part) => {
+    const [start, end] = spans[part]!;
+    const [x, y] = across ? [-start, 0] : [0, -start];
+    const [width, height] = across ? [end - start, whole.height] : [whole.width, end - start];
+    return [
+      part,
+      {
+        ...whole,
+        width,
+        height,
+        inset: [0, 0],
+        index: [moved(index[own[part]]!, x, y)],
+        template: [moved(template[own[part]]!, x, y), border(width, height)],
+      },
+    ];
+  });
+}
+
 /**
  * Every logotype: the icon and the logotype's phrase (at every font and casing it is drawn in, scaled by
  * `phraseScale`, in `phrasePalette`), in every configured corner style, direction and color style, with the phrases
@@ -277,6 +353,9 @@ function logotypes(
         template,
         ...(settings.placement === "icon" && { fit: [icon.width, icon.height] as [number, number] }),
       };
+      const parts = settings.parts
+        ? cutParts(alone, name, iconAt, nameAt, [iw, ih], [nw, nh], [insetTop, insetBottom], index, template)
+        : undefined;
       for (const style of settings.colorStyles) {
         const folder = [
           settings.folder ?? "logotype",
@@ -289,6 +368,8 @@ function logotypes(
           palette,
         ];
         addDocuments(folder, style, corner, name, [], alone);
+        for (const [part, layers] of parts ?? [])
+          result.push(...writeDocuments(design, [...folder, "part", part], style, layers, { png: false }));
         for (const other of phrases.filter(
           (candidate) =>
             added.some((selection) => addedName(selection) === candidate.settings.name) &&

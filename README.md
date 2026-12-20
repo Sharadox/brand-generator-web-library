@@ -6,7 +6,7 @@ names, descriptions, the email address with labeled QR codes, logotypes, every c
 Inkscape SVG (`inkscape.svg`), a production SVG (`index.svg`), PNGs, favicons, PDF/X-1a print files and a React
 component (`index.tsx`). Brand-agnostic: each brand brings its own colors, color styles, corner styles, typefaces,
 weights, canvases, phrases, logotype placings and exports, and optionally gradient colors, photo backgrounds,
-multi-line phrases, several logotypes and two-sided print cards (see `AGENTS.md`, Configuration). It replaces the Rust `sharadox-brand-generator`, file for
+multi-line phrases, several logotypes (each optionally cut into its icon and phrase parts, for two links) and two-sided print cards (see `AGENTS.md`, Configuration). It replaces the Rust `sharadox-brand-generator`, file for
 file the same output.
 
 ## Install

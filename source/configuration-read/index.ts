@@ -107,6 +107,7 @@ const LOGOTYPE: Shape = {
     "phrasePalette?": "string",
     "phraseScale?": "number",
     "placement?": "string",
+    "parts?": "boolean",
     gap: "number",
     addGap: "number",
     "add?": { list: { either: ["string", PHRASE_SELECTION] } },

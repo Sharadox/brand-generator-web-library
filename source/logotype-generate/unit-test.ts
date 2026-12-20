@@ -345,3 +345,73 @@ test("paints a phrase in a gradient palette across the phrase, added or not", ()
   )!;
   expect(writeXml(added.tree)).toContain("fill: {middleground 0 0 ");
 });
+
+/** The logotype's settings in one direction, square and black, without backgrounds or added phrases, its parts asked. */
+const parted = (direction: string, parts = true): LogotypeSettings => ({
+  ...only(undefined, [direction]),
+  parts,
+});
+const part = (direction: string, which: string, documents: ReturnType<typeof generateLogotype>) =>
+  find(`logotype/${direction}/left-to-right/sans-serif/emphasis/emphasis/square/black/brand/part/${which}`, documents);
+const transforms = (node: XmlNode) =>
+  node.children.map(({ attributes }) => attributes.find(([key]) => key === "transform")?.[1]);
+
+test("writes no parts unless asked", () => {
+  const documents = generateLogotype(design, parted("left-to-right", false), drawn, icon, background);
+  expect(documents.some(({ folder }) => folder.includes("part"))).toBe(false);
+});
+
+test("writes a left-to-right logotype's two parts side by side, the gap split between them, with no image", () => {
+  const settings = parted("left-to-right");
+  const documents = generateLogotype(design, settings, drawn, icon, background);
+  const whole = find(`${plain}/square/black/brand`, documents);
+  const [iconPart, phrasePart] = [part("left-to-right", "icon", documents), part("left-to-right", "phrase", documents)];
+  const split = icon.width + settings.gap / 2;
+  expect(iconPart.width).toBeCloseTo(split, 9);
+  expect(phrasePart.width).toBeCloseTo(whole.width - split, 9);
+  expect([iconPart.height, phrasePart.height]).toEqual([whole.height, whole.height]);
+  expect(iconPart.exports).toEqual({ png: false });
+  expect(phrasePart.exports).toEqual({ png: false });
+  const wholeIndex = transforms(whole.tree.children[1]!);
+  // The phrase comes first in the whole; each part keeps only its own, moved by where its part starts.
+  expect(wholeIndex[0]).toMatch(/^translate\(([\d.]+) ([\d.]+)\)/);
+  expect(transforms(phrasePart.tree.children[1]!)).toEqual([
+    wholeIndex[0]!.replace(/^translate\(([\d.]+) /, (_, x: string) => `translate(${writeNumber(Number(x) - split)} `),
+  ]);
+  expect(transforms(iconPart.tree.children[1]!)).toEqual([wholeIndex[1]]);
+  expect(phrasePart.tree.attributes).toContainEqual(["viewBox", `0 0 ${writeNumber(whole.width - split)} 32`]);
+  // Each with its guides, and both together.
+  for (const which of ["icon", "phrase"])
+    for (const variant of ["template", "add/template"])
+      expect(find(`${plain}/square/black/brand/part/${which}/${variant}`, documents)).toBeDefined();
+});
+
+test("writes a right-to-left logotype's phrase part first, and a top-to-bottom one's parts one above the other", () => {
+  const settings = parted("right-to-left");
+  const documents = generateLogotype(design, settings, drawn, icon, background);
+  const whole = find("logotype/right-to-left/left-to-right/sans-serif/emphasis/emphasis/square/black/brand", documents);
+  const phraseWidth = whole.width - icon.width - settings.gap / 2;
+  expect(part("right-to-left", "phrase", documents).width).toBeCloseTo(phraseWidth, 9);
+  expect(part("right-to-left", "icon", documents).width).toBeCloseTo(icon.width + settings.gap / 2, 9);
+  expect(transforms(part("right-to-left", "icon", documents).tree.children[1]!)).toEqual([
+    `translate(${writeNumber(settings.gap / 2)} 0)`,
+  ]);
+
+  const columnGap = parted("top-to-bottom").gap;
+  const vertical = generateLogotype(design, parted("top-to-bottom"), drawn, icon, background);
+  const tall = find("logotype/top-to-bottom/left-to-right/sans-serif/emphasis/emphasis/square/black/brand", vertical);
+  const top = part("top-to-bottom", "icon", vertical);
+  const bottom = part("top-to-bottom", "phrase", vertical);
+  expect(top.width).toBe(tall.width);
+  expect(bottom.width).toBe(tall.width);
+  expect(top.height + bottom.height).toBeCloseTo(tall.height, 9);
+  expect(top.height).toBeCloseTo(icon.height + columnGap / 2, 9);
+
+  const upward = generateLogotype(design, parted("bottom-to-top"), drawn, icon, background);
+  const high = find("logotype/bottom-to-top/left-to-right/sans-serif/emphasis/emphasis/square/black/brand", upward);
+  expect(part("bottom-to-top", "phrase", upward).height + part("bottom-to-top", "icon", upward).height).toBeCloseTo(
+    high.height,
+    9,
+  );
+  expect(part("bottom-to-top", "icon", upward).height).toBeCloseTo(icon.height + columnGap / 2, 9);
+});
