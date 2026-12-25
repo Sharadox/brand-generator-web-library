@@ -184,7 +184,11 @@ uses them all):**
   input.
 - `logotype` as a list, each with its own `folder` (default `logotype`), `phrasePalette` (the phrase's palette,
   default the logotype's), `phraseScale`, and `placement: "icon"` (placed on canvases as the icon alone would be, then
-  centered). A multi-line phrase lines up toward the icon (start, end, or centered above and below it).
+  centered). A multi-line phrase lines up toward the icon (start, end, or centered above and below it). `parts: true`
+  also writes each logotype's two parts, `<logotype folder>/part/icon` and `…/part/phrase`, cut at the icon's edge (the
+  icon's part is exactly its square, the space goes with the phrase, so at any whole-pixel height the phrase's part
+  starts on a pixel and draws exactly as in the whole): side by side (stacked for the column directions) at the same height (width)
+  they draw exactly the logotype, so a site can make each part its own link (SVGs and components only).
 - `print.cards`: `{ folder, front, back }`, a two-sided card: `<folder>/index.pdf` with two pages, the front and back
   being generated assets on one print canvas in one color style.
 
@@ -293,7 +297,8 @@ direction>/<typeface>/<weight>/<casing>/<color style>/<palette>`. The text
     only the directions used are generated. A letter folder is the lowercase
     letter (folders `S` and `s` would clash on case-insensitive file systems);
     the casing folder picks the case. Characters that cannot be a folder name
-    are named (`NAMED` in `text-generate`: `.` = `full-stop`, `@` = `at-sign`) and
+    are named (`NAMED_CHARACTERS` in `text-write`: `.` = `full-stop`, `@` = `at-sign`, `&` = `ampersand`,
+    `·` = `middle-dot`, `+` = `plus-sign`, `/` = `solidus`) and
     have no casing folder; spaces have no ink and no asset. Characters get
     background compositions only if `characters.backgrounds` is set (Sharadox:
     none). Characters no longer needed anywhere are **deleted**.

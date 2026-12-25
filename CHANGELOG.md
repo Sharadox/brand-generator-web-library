@@ -2,6 +2,14 @@
 
 What changed in each version of `@sharadox/brand-generator-web-library`, newest first.
 
+## 0.3.1
+
+Draws the solidus (/): its character folder is `solidus`, for lockups like "Micael Pires / Account".
+
+## 0.3.0
+
+A logotype's `parts` option (default off): its icon and its phrase as two SVGs and components, cut at the icon's edge (the icon's part exactly its square, so at a whole-pixel height the phrase's part starts on a pixel), which side by side draw exactly the logotype, pixel for pixel, so a site can make each its own link.
+
 ## 0.2.2
 
 The lockfile takes cross-spawn 7.1.2 and minimatch 11.0.13, past their security advisories.

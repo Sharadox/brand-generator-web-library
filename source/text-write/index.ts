@@ -15,6 +15,7 @@ export const NAMED_CHARACTERS: Record<string, string> = {
   "&": "ampersand",
   "·": "middle-dot",
   "+": "plus-sign",
+  "/": "solidus",
 };
 
 /**
