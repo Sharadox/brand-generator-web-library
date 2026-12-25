@@ -299,4 +299,5 @@ test("spaces a phrase's letters, and paints a gradient palette across the whole 
 test("tells the named characters' folders", () => {
   expect(isCharacterFolder("ampersand")).toBe(true);
   expect(isCharacterFolder("middle-dot")).toBe(true);
+  expect(isCharacterFolder("solidus")).toBe(true);
 });

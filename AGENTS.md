@@ -297,7 +297,8 @@ direction>/<typeface>/<weight>/<casing>/<color style>/<palette>`. The text
     only the directions used are generated. A letter folder is the lowercase
     letter (folders `S` and `s` would clash on case-insensitive file systems);
     the casing folder picks the case. Characters that cannot be a folder name
-    are named (`NAMED` in `text-generate`: `.` = `full-stop`, `@` = `at-sign`) and
+    are named (`NAMED_CHARACTERS` in `text-write`: `.` = `full-stop`, `@` = `at-sign`, `&` = `ampersand`,
+    `·` = `middle-dot`, `+` = `plus-sign`, `/` = `solidus`) and
     have no casing folder; spaces have no ink and no asset. Characters get
     background compositions only if `characters.backgrounds` is set (Sharadox:
     none). Characters no longer needed anywhere are **deleted**.

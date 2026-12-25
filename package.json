@@ -1,6 +1,6 @@
 {
   "name": "@sharadox/brand-generator-web-library",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Generates a brand's asset library (icons, logotypes, names, backgrounds, QR codes, print cards) from hand-drawn inputs and a design configuration.",
   "private": false,
   "license": "SEE LICENSE IN LICENSE.md",
