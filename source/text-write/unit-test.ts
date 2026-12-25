@@ -55,8 +55,13 @@ test("puts a digit in its own folder and names the ampersand, the middle dot and
   expect(characterLabel("·")).toBe("middle-dot");
 });
 
+test("names the solidus, the slash between a brand and its application", () => {
+  expect(characterFolder("/")).toEqual(["solidus", undefined]);
+  expect(characterLabel("/")).toBe("solidus");
+});
+
 test("refuses a character without a folder name", () => {
-  expect(() => characterFolder("/")).toThrow("the generator has no folder name for the character `/`");
+  expect(() => characterFolder("\\")).toThrow("the generator has no folder name for the character `\\`");
 });
 
 test("labels a character by itself or by its name", () => {
