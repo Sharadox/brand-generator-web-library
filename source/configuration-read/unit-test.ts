@@ -468,3 +468,18 @@ test("reads a logotype's parts, and refuses them when they aren't true or false"
   expect((read({ logotype: { parts: true } })().logotype as { parts?: boolean }).parts).toBe(true);
   expect(read({ logotype: { parts: "yes" } })).toThrow("configuration.logotype.parts must be a boolean");
 });
+
+test("reads more icon folders, and refuses one that is not kebab-case folders, the icon's own, or one listed twice", () => {
+  expect(read({ icon: { folders: ["calendar/icon", "credentials/icon"] } })().icon.folders).toEqual([
+    "calendar/icon",
+    "credentials/icon",
+  ]);
+  expect(read({ icon: { folders: "calendar/icon" } })).toThrow("configuration.icon.folders must be a list");
+  expect(read({ icon: { folders: ["Calendar/icon"] } })).toThrow(
+    "an icon folder is kebab-case folders: `Calendar/icon`",
+  );
+  expect(read({ icon: { folders: ["icon"] } })).toThrow("two icons are written to `icon`");
+  expect(read({ icon: { folders: ["calendar/icon", "calendar/icon"] } })).toThrow(
+    "two icons are written to `calendar/icon`",
+  );
+});

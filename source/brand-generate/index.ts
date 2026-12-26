@@ -65,6 +65,11 @@ export async function generateBrand(options: BrandGenerateOptions): Promise<void
   const documents: AssetDocument[] = [];
   if (icon) documents.push(...generateIcon(design, icon, background));
   else log("icon and logotype: no icon input, not generated");
+  for (const folder of configuration.icon.folders ?? []) {
+    const other = findInput(design, inputs, folder, configuration.icon.palette);
+    if (!other) throw new Error(`the icon \`${folder}\` has no input`);
+    documents.push(...generateIcon(design, other, background, folder));
+  }
   documents.push(...generateBackground(design, background));
   const phrases = readPhrases(configuration, inputs, (name) => log(`${name}: no input, not generated`));
   const fonts = new Map<string, TextFont>();
@@ -88,6 +93,7 @@ export async function generateBrand(options: BrandGenerateOptions): Promise<void
   const generated = [...GENERATED, ...text.folders];
   for (const folder of [
     ...logotypeList(configuration).map((logotype) => logotype.folder ?? "logotype"),
+    ...(configuration.icon.folders ?? []).map((folder) => folder.split("/")[0]!),
     ...(configuration.print?.cards ?? []).map((card) => card.folder.split("/")[0]!),
   ]) {
     if (!generated.includes(folder)) generated.push(folder);

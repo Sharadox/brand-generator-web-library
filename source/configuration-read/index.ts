@@ -158,6 +158,7 @@ const CONFIGURATION: Shape = {
       object: {
         palette: "string",
         "palettes?": STRINGS,
+        "folders?": STRINGS,
         cornerStyles: STRINGS,
         colorStyles: STRINGS,
         exports: EXPORTS,
@@ -428,6 +429,12 @@ function check(configuration: Configuration): void {
   known("corner style", corners, [...icon.cornerStyles, ...background.cornerStyles]);
   known("color style", styles, [...icon.colorStyles, ...background.colorStyles]);
   backgrounds(icon.backgrounds);
+  const icons = ["icon"];
+  for (const folder of icon.folders ?? []) {
+    if (!KEBAB_FOLDERS.test(folder)) throw new Error(`an icon folder is kebab-case folders: \`${folder}\``);
+    if (icons.includes(folder)) throw new Error(`two icons are written to \`${folder}\``);
+    icons.push(folder);
+  }
   backgrounds(configuration.characters.backgrounds);
   known("canvas", canvases, background.canvases);
   for (const phrase of configuration.phrases) {

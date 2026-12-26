@@ -9,12 +9,14 @@ import { applyCornerToArtwork, applyCornerToShapes } from "@sharadox/brand-gener
 /**
  * The icon alone, in every configured corner style, color style and palette (`icon/<corner>/<color
  * style>/<palette>`: the input's palette, or each of `palettes` in its place), and added to its configured
- * backgrounds.
+ * backgrounds. Another icon drawn with the same settings goes to its own `folder` (`calendar/icon`: one of
+ * `icon.folders`).
  *
  * @example
  * documents.push(...generateIcon(design, icon, background));
+ * documents.push(...generateIcon(design, calendarIcon, background, "calendar/icon"));
  */
-export function generateIcon(design: BrandDesign, icon: Input, background: Input): AssetDocument[] {
+export function generateIcon(design: BrandDesign, icon: Input, background: Input, folder = "icon"): AssetDocument[] {
   const settings = design.configuration.icon;
   const result: AssetDocument[] = [];
   const own = design.token(settings.palette);
@@ -32,7 +34,7 @@ export function generateIcon(design: BrandDesign, icon: Input, background: Input
         guideStrokeWidth: "0.05",
         template: applyCornerToShapes(icon.template, radius, radius),
       };
-      result.push(...iconStyles(design, background, corner, palette, alone));
+      result.push(...iconStyles(design, background, folder.split("/"), corner, palette, alone));
     }
   }
   return result;
@@ -42,13 +44,14 @@ export function generateIcon(design: BrandDesign, icon: Input, background: Input
 function iconStyles(
   design: BrandDesign,
   background: Input,
+  root: string[],
   corner: string,
   palette: string,
   alone: Layers,
 ): AssetDocument[] {
   const settings = design.configuration.icon;
   return settings.colorStyles.flatMap((style) => {
-    const folder = ["icon", corner, style, palette];
+    const folder = [...root, corner, style, palette];
     return [
       ...writeDocuments(design, folder, style, alone, settings.exports),
       ...selectCompositions(design, settings.backgrounds, corner, style).flatMap(([backgroundCorner, canvas]) =>

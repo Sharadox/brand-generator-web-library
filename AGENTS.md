@@ -107,6 +107,7 @@ run. Inputs are the `add/template` version (artwork and guides visible).
 | -------------- | ----------------------------------------------------------------------- | -------------------------------------------------- |
 | configuration  | `index.json`                                                            | none: every brand writes its whole configuration   |
 | icon           | `icon/square/<black\|white>/brand/add/template/inkscape.svg`            | no icon                                            |
+| more icons     | `<folder>/square/<black\|white>/brand/add/template/inkscape.svg`        | the run stops (only for `icon.folders`)            |
 | background     | `background/square/<black\|white>/background/add/template/inkscape.svg` | the default (padded canvas filled with background) |
 | name           | `name/index.txt` (`Sharadox`)                                           | no name                                            |
 | product name   | `<product>/name/index.txt` (`design/name`: `Design`)                    | no product name                                    |
@@ -173,6 +174,10 @@ uses them all):**
 - `canvases[].radius`: rounded corners, transparent beyond them (the background and its photo clipped to them).
 - `icon.palettes`: every palette the icon is drawn in (the input's palette replaced by each), folder
   `icon/<corner>/<style>/<palette>`.
+- `icon.folders`: more icons drawn with the icon's own settings (corner, color styles, palettes, exports, backgrounds),
+  each from its own input `<folder>/<sharp corner>/<black|white>/<palette>/add/template/inkscape.svg` and written to
+  `<folder>/<corner>/<style>/<palette>/…` (kebab-case folders separated by `/`; `calendar/icon`, a product's app
+  icon, beside its `calendar/name`). A listed folder without its input stops the run.
 - `background.photos`: `{ colorStyle, canvas, file, print?, overlays? }`, a JPEG from the inputs covering the canvas
   (`xMidYMid slice`, a data URL in the SVGs) over the flat background, in that color style only; `overlays`: rectangles
   in a palette (`opacity`, optional `x`, `y`, `width`, `height`; default the whole canvas), for a shade or a wash. A
