@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/brand-generator-web-library`, newest first.
 
+## 0.4.0
+
+A brand can draw more icons with its icon's settings (icon.folders), each from its own input: a product's app icon, such as calendar/icon.
+
 ## 0.3.1
 
 Draws the solidus (/): its character folder is `solidus`, for lockups like "Micael Pires / Account".

@@ -85,3 +85,11 @@ test("paints a gradient icon across its whole box", () => {
   const drawn = generateIcon(golden, icon, background);
   expect(writeXml(drawn[0]!.tree)).toContain("fill: {brand 0 0 32 32}");
 });
+
+test("writes another icon to its own folder, with the icon's settings", () => {
+  const other = generateIcon(design, icon, background, "calendar/icon").map(({ folder }) => folder.join("/"));
+  expect(other).toHaveLength(folders.length);
+  expect(other).toContain("calendar/icon/rounded/white/brand");
+  expect(other).toContain("calendar/icon/square/black/brand/add/background/square/black/background");
+  expect(other.every((folder) => folder.startsWith("calendar/icon/"))).toBe(true);
+});

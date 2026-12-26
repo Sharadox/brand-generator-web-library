@@ -162,6 +162,13 @@ export interface IconSettings {
   palette: string;
   /** Every palette the icon is drawn in (default: `palette` only). */
   palettes?: string[];
+  /**
+   * More icons drawn with these same settings (default none): each its own input,
+   * `<folder>/<sharp corner style>/<color style>/<palette>/add/template/inkscape.svg`, written to
+   * `<folder>/<corner style>/<color style>/<palette>/…`; kebab-case folders separated by `/` (`calendar/icon`: a
+   * product's icon).
+   */
+  folders?: string[];
   cornerStyles: string[];
   colorStyles: string[];
   exports: Exports;
