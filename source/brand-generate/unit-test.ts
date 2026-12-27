@@ -330,3 +330,34 @@ test("refuses a card without its sides on one print canvas, and a stop without i
   );
   await expect(generate(value)).rejects.toThrow("the color style `black` has no CMYK color for the stop 0 of `brand`");
 });
+
+test(
+  "generates more icons, each from its own input, and refuses one without its input",
+  { timeout: 120_000 },
+  async () => {
+    const value = { ...configuration(), icon: { ...configuration().icon, folders: ["calendar/icon"] } };
+    const repository = brand(value, {
+      "icon/square/black/brand/add/template/inkscape.svg": icon,
+      "calendar/icon/square/black/brand/add/template/inkscape.svg": icon,
+      "name/index.txt": "Sharadox",
+    });
+    mkdirSync(join(repository, "source/calendar/stale"), { recursive: true });
+    await generateBrand({ repository, run: programs(), log: vi.fn(), workers: 2, cache: join(repository, "cache") });
+    const calendar = join(repository, "source/calendar/icon/square/black/brand");
+    expect(readFileSync(join(calendar, "index.tsx"), "utf8")).toContain(
+      "export function CalendarIconSquareBlackBrand(",
+    );
+    expect(existsSync(join(calendar, "512x512.png")) || existsSync(join(calendar, "16x16.png"))).toBe(true);
+    expect(existsSync(join(calendar, "favicon.ico"))).toBe(true);
+    expect(existsSync(join(repository, "source/calendar/stale"))).toBe(false);
+    expect(checkBrand(repository)).toEqual({ missing: [], changed: [], unlisted: [] });
+
+    const missing = brand(
+      { ...value, icon: { ...value.icon, folders: ["credentials/icon"] } },
+      { "icon/square/black/brand/add/template/inkscape.svg": icon },
+    );
+    await expect(
+      generateBrand({ repository: missing, images: false, run: programs(), cache: join(missing, "cache") }),
+    ).rejects.toThrow("the icon `credentials/icon` has no input");
+  },
+);
