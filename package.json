@@ -1,6 +1,6 @@
 {
   "name": "@sharadox/brand-generator-web-library",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Generates a brand's asset library (icons, logotypes, names, backgrounds, QR codes, print cards) from hand-drawn inputs and a design configuration.",
   "private": false,
   "license": "SEE LICENSE IN LICENSE.md",
@@ -11,6 +11,7 @@
     "brand-asset-copy": "./distribution/brand-asset-copy/entry/index.js"
   },
   "exports": {
+    "./documentation.json": "./documentation.json",
     "./*/type": {
       "sharadox-source": "./source/*/type.ts",
       "types": "./distribution/*/type.d.ts"
@@ -29,7 +30,8 @@
     "LICENSE.md",
     "source/license",
     "llms.txt",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "documentation.json"
   ],
   "sideEffects": [
     "**/*.css"
@@ -43,7 +45,7 @@
   },
   "scripts": {
     "build": "library-build",
-    "lint": "eslint --max-warnings=0 .",
+    "lint": "eslint --max-warnings=0 . && documentation-generate --check",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "type-check": "tsc --noEmit",
@@ -51,7 +53,8 @@
     "test:benchmark": "vitest bench --run --passWithNoTests",
     "documentation": "typedoc",
     "verify": "turbo run format:check lint type-check test:unit test:benchmark build",
-    "prepare": "turborepo-configuration library && (husky || true)"
+    "prepare": "turborepo-configuration library && (husky || true)",
+    "documentation:build": "documentation-generate"
   },
   "lint-staged": {
     "*.{ts,tsx,js,mjs,cjs}": [
@@ -66,7 +69,7 @@
   },
   "devDependencies": {
     "@sharadox/es-lint-configuration-web-library": "^0.1.4",
-    "@sharadox/library-build-web-library": "^0.3.1",
+    "@sharadox/library-build-web-library": "0.4.1-development.70",
     "@sharadox/prettier-configuration-web-library": "^0.1.3",
     "@sharadox/turborepo-configuration-web-library": "^0.1.5",
     "@sharadox/type-script-configuration-web-library": "^0.2.4",
@@ -96,5 +99,5 @@
     "type": "git",
     "url": "git+https://github.com/Sharadox/brand-generator-web-library.git"
   },
-  "homepage": "https://github.com/Sharadox/brand-generator-web-library#readme"
+  "homepage": "https://sharadox.com/en/documentation/brand-generator-web-library"
 }
