@@ -1,7 +1,6 @@
 # brand-generator-web-library: agent guide
 
-Read `~/source/sharadox-tool/AGENTS.md` first: it holds the rules every repository follows. This file adds what is
-specific to the brand generator.
+Read the workspace guide first, [`../sharadox-tool/AGENTS.md`](https://github.com/Sharadox/sharadox-tool/blob/index/AGENTS.md): its rules are never broken, and its topic files in `../sharadox-tool/agent/topic/` (`brand.md`, `library.md` and `engineering-standard.md` here) hold the details. This file holds only what is particular to this repository.
 
 ## What it is for
 
@@ -9,34 +8,33 @@ The one generator every brand uses. A brand library (`<brand>-brand-web-library`
 and configuration in `source/generator/input/`; this library turns them into every asset in `source/<item>/…`
 (`inkscape.svg`, `index.svg`, PNGs, favicons, print PDFs, texts and a React component per `index.svg`), formats them
 with the brand's Prettier, exports the images with Inkscape and ImageMagick, and writes the checksum list the brand's
-tests check. It is brand-agnostic: nothing about a brand lives in the code; a brand that can't express itself with the
-configuration gets a new configuration option here (documented below), never a fork.
+tests check. It is brand-agnostic: nothing about a brand lives in the code (see `brand.md`).
 
 It is a TypeScript port of the Rust `sharadox-brand-generator` (archived by the owner), proven byte for byte the same on
 every file of Sharadox (7,198) and Micael Pires (3,895): SVG, PNG, ICO, PDF and TXT.
 
 ## Layout
 
-One thing per folder in `source/`, each with `index.ts`, `type.ts` where it has types, and `unit-test.ts`:
+The standard layout (see `engineering-standard.md`), and these folders in `source/`:
 
-| Folder                                                                                                                                                                                                             | Role                                                                                                                                                                                   |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `brand-generate` (`entry/`: the `brand-generate` command)                                                                                                                                                          | a run: the generated folders, the image cache, writing every file, PNG sizes, checksums                                                                                                |
-| `brand-asset-copy` (`entry/`: the `brand-asset-copy` command, run by sites)                                                                                                                                        | copies the brand assets a site uses (its `brand-asset.json`) into its `public/source/`; `all` (every asset, about 134 MB per Vercel deployment for Sharadox) only with the owner's yes |
-| `brand-check`                                                                                                                                                                                                      | the checksum list (`source/generator/checksum.txt`) and the check against it                                                                                                           |
-| `configuration` (types), `configuration-read`, `configuration-merge`                                                                                                                                               | the brand configuration: its shape, every check, JSON Merge Patch                                                                                                                      |
-| `brand-design`                                                                                                                                                                                                     | color styles, palettes and tokens, canvases and placement, corner radii                                                                                                                |
-| `asset-document`                                                                                                                                                                                                   | the fixed `inkscape.svg` skeleton and its variants (`index`, `template`, `add/template`)                                                                                               |
-| `input-read`                                                                                                                                                                                                       | finds and reads a hand-drawn input (artwork and guides)                                                                                                                                |
-| `icon-generate`, `background-generate`, `text-generate`, `logotype-generate`, `label-generate`                                                                                                                     | the assets                                                                                                                                                                             |
-| `asset-compose`                                                                                                                                                                                                    | an asset on a background (`add/background/…`), print safe area and trim                                                                                                                |
-| `path-round`, `corner-apply`                                                                                                                                                                                       | corner styles: rounding artwork corners and guide shapes                                                                                                                               |
-| `text-font`, `text-write`, `phrase-read`                                                                                                                                                                           | shaping (HarfBuzz) and outlines (opentype.js), writing text, reading the phrase inputs                                                                                                 |
-| `qr-code-encode` and its steps (`qr-code-data-encode`, `qr-code-error-correction-add`, `qr-code-matrix-draw`, `qr-code-block-layout`), `qr-code-trace`                                                             | QR codes, as the Rust crate `qrcode` 0.15, traced into paths                                                                                                                           |
-| `production-convert`                                                                                                                                                                                               | `inkscape.svg` tree → `index.svg` tree                                                                                                                                                 |
-| `pdf-write` and its helpers (`svg-read`, `svg-shape-read`, `svg-path-convert`, `svg-arc-convert`, `svg-color-read`, `path-builder`, `transform`, `pdf-number-write`, `pdf-string-write`, `correctly-rounded-math`) | PDF/X-1a print files, as the Rust `usvg` + `pdf-writer` pipeline wrote them                                                                                                            |
-| `image-export`, `svg-format`, `component-write`                                                                                                                                                                    | Inkscape and ImageMagick, Prettier, the React components                                                                                                                               |
-| `xml-node`, `xml-read`, `xml-write`, `style-property`, `number-read`, `number-write`, `color-rgb`                                                                                                                  | the XML tree, CSS properties, numbers (12 decimals, exact, as Rust's `{:.12}`), `rgb()`                                                                                                |
+| Folder                                                                                                                                                                                                             | Role                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `brand-generate` (`entry/`: the `brand-generate` command)                                                                                                                                                          | a run: the generated folders, the image cache, writing every file, PNG sizes, checksums                                                                |
+| `brand-asset-copy` (`entry/`: the `brand-asset-copy` command, run by sites)                                                                                                                                        | copies the brand assets a site uses (its `brand-asset.json`) into its `public/source/`; `all` (every asset) only with the owner's yes (see `brand.md`) |
+| `brand-check`                                                                                                                                                                                                      | the checksum list (`source/generator/checksum.txt`) and the check against it                                                                           |
+| `configuration` (types), `configuration-read`, `configuration-merge`                                                                                                                                               | the brand configuration: its shape, every check, JSON Merge Patch                                                                                      |
+| `brand-design`                                                                                                                                                                                                     | color styles, palettes and tokens, canvases and placement, corner radii                                                                                |
+| `asset-document`                                                                                                                                                                                                   | the fixed `inkscape.svg` skeleton and its variants (`index`, `template`, `add/template`)                                                               |
+| `input-read`                                                                                                                                                                                                       | finds and reads a hand-drawn input (artwork and guides)                                                                                                |
+| `icon-generate`, `background-generate`, `text-generate`, `logotype-generate`, `label-generate`                                                                                                                     | the assets                                                                                                                                             |
+| `asset-compose`                                                                                                                                                                                                    | an asset on a background (`add/background/…`), print safe area and trim                                                                                |
+| `path-round`, `corner-apply`                                                                                                                                                                                       | corner styles: rounding artwork corners and guide shapes                                                                                               |
+| `text-font`, `text-write`, `phrase-read`                                                                                                                                                                           | shaping (HarfBuzz) and outlines (opentype.js), writing text, reading the phrase inputs                                                                 |
+| `qr-code-encode` and its steps (`qr-code-data-encode`, `qr-code-error-correction-add`, `qr-code-matrix-draw`, `qr-code-block-layout`), `qr-code-trace`                                                             | QR codes, as the Rust crate `qrcode` 0.15, traced into paths                                                                                           |
+| `production-convert`                                                                                                                                                                                               | `inkscape.svg` tree → `index.svg` tree                                                                                                                 |
+| `pdf-write` and its helpers (`svg-read`, `svg-shape-read`, `svg-path-convert`, `svg-arc-convert`, `svg-color-read`, `path-builder`, `transform`, `pdf-number-write`, `pdf-string-write`, `correctly-rounded-math`) | PDF/X-1a print files, as the Rust `usvg` + `pdf-writer` pipeline wrote them                                                                            |
+| `image-export`, `svg-format`, `component-write`                                                                                                                                                                    | Inkscape and ImageMagick, Prettier, the React components                                                                                               |
+| `xml-node`, `xml-read`, `xml-write`, `style-property`, `number-read`, `number-write`, `color-rgb`                                                                                                                  | the XML tree, CSS properties, numbers (12 decimals, exact, as Rust's `{:.12}`), `rgb()`                                                                |
 
 ## Commands
 
@@ -45,7 +43,9 @@ One thing per folder in `source/`, each with `index.ts`, `type.ts` where it has 
 code on a brand without publishing: `node --conditions=sharadox-source source/brand-generate/entry/index.ts <brand
 folder>`.
 
-## Rules
+- **Documentation:** `pnpm documentation:build` (`documentation-generate`: `documentation.json`, `llms.txt` and the README from the JSDoc and `source/guide/index.md`; never edit those three by hand, `pnpm lint` fails while they are stale).
+
+## Particular to it
 
 - Byte-exact: every change keeps Sharadox's and Micael Pires's outputs identical unless it is meant to change them.
   Regenerate both (each in its own worktree) and look at `git status` there: only the intended files may change.
@@ -54,15 +54,7 @@ folder>`.
   trigonometry in `pdf-write` (`correctly-rounded-math`), and the PDF made from the `index.svg` before Prettier.
 - Tests never need Inkscape, ImageMagick or system fonts (continuous integration runs on GitHub's runners): images are
   recorded through the injectable `run`, fonts are fixtures.
-- A brand's choice goes in its configuration. When a brand needs something the configuration can't say, add an option
-  here, default off, documented in the configuration table below, with tests.
-
-## Specialist
-
-An agent opened here is the brand generator's specialist (see the workspace guide): it plans and ships changes to the
-generator (`ship`, `check`, `merge`), then regenerates every brand library in its own worktree on the same feature
-branch, and reports back. The skill `brand-library` in `sharadox-tool/agent/skill/` is the step-by-step for creating
-and regenerating a brand library.
+- A new configuration option (`brand.md`) is documented in the configuration table below.
 
 ## How it works
 
@@ -314,9 +306,6 @@ direction>/<typeface>/<weight>/<casing>/<color style>/<palette>`. The text
     from the first glyph's ink start to the last glyph's ink end (exact curve
     extrema), 32 tall. A phrase is built from the character assets themselves,
     each at the ink position the layout gives it (same code everywhere).
-  - The black files matched the human's manual letters and name (numbers
-    within 0.00013, the old files' Inkscape rounding noise) before those were
-    deleted from `source/old`.
 - **Logotype** (`logotype-generate`, called from `text-generate` for each font and casing
   of its phrase): the icon (in the corner style) and the phrase drawn exactly
   as in their own assets, at
@@ -347,18 +336,12 @@ direction>/<typeface>/<weight>/<casing>/<color style>/<palette>`. The text
 400`, `fill: {middleground}`). `template`: the logotype's guides, the
     phrase's (stroke width `0.05 / s`, so it stays 0.05 on screen), then the
     border of the whole.
-  - Checked against the human's manual Sharadox logotypes (all 4
-    directions): same structure, numbers within rounding, before those were
-    deleted from `source/old`.
-- Check: the generated `black` `inkscape.svg` files were byte-identical to the
-  human's manual files before those were deleted from `source/old`. Since
-  then, on the user's request, `fill-rule: evenodd` sits on the composition
-  `index` layer instead of on the icon path (it renders the same).
+- On the owner's request, `fill-rule: evenodd` sits on the composition `index` layer instead of on the icon path (it
+  renders the same).
 
 ### Adding a new asset type
 
-1. Ask the user for the input and the exact list of variants wanted. Ask
-   before acting.
+1. Get the input and the exact list of variants wanted from the owner.
 2. Put the input under `source/generator/input/<its path>`. Do not change the
    user's original.
 3. Add its settings to `configuration/type.ts` and `configuration-read` (variants, exports, backgrounds), a module
@@ -669,15 +652,8 @@ inkscape:label="<character>">`; the first has no transform), then the
   in `<g transform="…" inkscape:label="name">`; a single one (the icon path)
   takes the transform itself.
 
-## Formatting
-
-Everything is formatted with the organization's Prettier configuration (`prettier.config.mjs`): `pnpm format`
-writes, `pnpm format:check` checks. The license texts in
-`source/license/` come from the license repository as they are.
-
 ## Checklist: verifying
 
-- `pnpm verify` passes (Prettier, ESLint, type check, unit tests with 100% coverage, build).
 - A full run on every brand (`sharadox-brand-web-library`, `micael-pires-brand-web-library`,
   each in its own worktree) finishes with no error and leaves
   `git status` there empty (unless the change is meant to change the output),
@@ -691,18 +667,14 @@ writes, `pnpm format:check` checks. The license texts in
 
 ### Adding or changing an asset
 
-1. Ask the owner all open questions first, in one numbered list with a proposed default for each.
-2. A worktree per repository touched, on the same `<feature>.development` branch (`sharadox worktree-create
-<repository> <feature>`): a generator change and a brand change are pull requests in their own repositories. Run
-   this worktree's generator on the brand's worktree.
-3. Brand choices go in the brand's `source/generator/input/index.json`, never in code, when the configuration can do
-   it.
-4. Iterate with `--no-image`, then a full run. Write the run's output to a file (`> run.log 2>&1`), never into a pipe
+1. A generator change and a brand change are pull requests in their own repositories, on the same
+   `<feature>.development` branch. Run this worktree's generator on the brand's worktree.
+2. Iterate with `--no-image`, then a full run. Write the run's output to a file (`> run.log 2>&1`), never into a pipe
    that can stop early.
-5. Verify: `pnpm verify` here; on every brand, `git status` clean except the intended change, and its `pnpm test:unit`
+3. Verify: `pnpm verify` here; on every brand, `git status` clean except the intended change, and its `pnpm test:unit`
    (the checksum check) passing; look at a preview.
-6. Ship here first (its development build publishes to npm), then each brand library with the new development
-   version (`channel-use`), regenerated.
+4. Ship here first, then each brand library on the same branch, regenerated (same-branch linking builds this
+   branch's generator for it; see `library.md`).
 
 ### Previews
 
@@ -731,3 +703,14 @@ writes, `pnpm format:check` checks. The license texts in
 - The options Luis Pires Decor needed are in (see Configuration). Not yet: a gradient in a label's own palette (its
   chips and lines), a gradient by fractions over a phrase's ink box rather than its text box, and an outlined icon
   (a stroke in another palette around it, for the email logo).
+
+## Specialist
+
+An agent opened here is this repository's specialist (the workspace guide's "Agents and worktrees"): it ships changes
+to the generator (`ship`, `check`, `merge`), then regenerates every brand library in its own worktree on the same
+feature branch, and reports back to the orchestrator. The skill `brand-library` is the step-by-step for creating and
+regenerating a brand library.
+
+## License
+
+Sharadox Open Source License (`LICENSE.md`; see `license.md`).

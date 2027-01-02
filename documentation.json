@@ -1,0 +1,5035 @@
+{
+  "name": "@sharadox/brand-generator-web-library",
+  "description": "Generates a brand's asset library (icons, logotypes, names, backgrounds, QR codes, print cards) from hand-drawn inputs and a design configuration.",
+  "homepage": "https://sharadox.com/en/documentation/brand-generator-web-library",
+  "install": "pnpm add -D @sharadox/brand-generator-web-library",
+  "guide": "Generates a brand's whole asset library from its hand-drawn inputs and a design configuration: the icon, backgrounds,\nnames, descriptions, the email address with labeled QR codes, logotypes, every character, compositions on canvases\n(padded, square, landscape, portrait) and print-ready business cards. Every variant gets its own folder with an\nInkscape SVG (`inkscape.svg`), a production SVG (`index.svg`), PNGs, favicons, PDF/X-1a print files and a React\ncomponent (`index.tsx`). Brand-agnostic: each brand brings its own colors, color styles, corner styles, typefaces,\nweights, canvases, phrases, logotype placings and exports, and optionally gradient colors, photo backgrounds,\nmulti-line phrases, several logotypes (each optionally cut into its icon and phrase parts, for two links) and two-sided print cards (see `AGENTS.md`, Configuration). It replaces the Rust `sharadox-brand-generator`, file for\nfile the same output.\n\n## Use\n\n```sh\npnpm brand-generate                               # everything: SVGs, PDFs, texts, components, PNGs, favicons, checksums\npnpm brand-generate --no-image                    # no PNGs (fast; the next full run exports them again)\npnpm brand-generate --no-component                # no index.tsx\npnpm brand-generate --workers 4 <brand folder>    # parallel Inkscape exports, another folder\n```\n\nThe inputs are in `source/generator/input/` (`index.json`, the configuration, then one folder per input, as\n`AGENTS.md` describes); the assets are written to `source/<item>/…`. A run deletes and rebuilds the folders it owns,\nreuses every PNG whose `inkscape.svg` did not change (an image cache in `~/.cache/brand-generator-web-library/`), and\nends by writing `source/generator/checksum.txt`: the SHA-256 of every generated file, which a test in the brand\nlibrary checks on every commit. Output is deterministic.\n\n## Serve a brand's assets on a site\n\nA site serves the brand assets it uses as plain static files at `<domain>/source/<generated path>` (the same path as\nin the brand package: `distribution/<path>`, exported as `<package>/source/<path>`), never as pages. The\n`brand-asset-copy` command copies them from the installed brand library into the site's `public/source/`, from a\n`brand-asset.json` at the site's root:\n\n```json\n{\n  \"package\": \"@sharadox/sharadox-brand-web-library\",\n  \"all\": false,\n  \"files\": [\n    \"icon/rounded/black/brand/add/background/square/black/background/192x192.png\",\n    \"icon/rounded/black/brand/add/background/square/black/background/512x512.png\"\n  ]\n}\n```\n\n- `files`: the generated paths the site uses (application icons, logo files, share images, email logos). This is the\n  default and the owner's decision: each site serves only what it uses.\n- `all`: the one-line switch to serve every asset file of the package (SVG, PNG, ICO, PDF, TXT; never code, never the\n  editable `inkscape.svg`). **Leave it `false`:** for Sharadox that is about 134 MB, stored again by every Vercel\n  deployment (against Vercel's Deployment Storage limits and price), so turning it on needs the owner's yes first.\n\nA listed file the package doesn't have, an unsafe path (absolute, `..`, backslashes), an unknown key or a brand package\nthat isn't installed fails the command, so a site never deploys without a file it links to.\n\nWire it into the site's install, so every install (local, continuous integration, Vercel) has the files, also when\nTurborepo replays a cached build:\n\n```jsonc\n// package.json\n{\n  \"devDependencies\": { \"@sharadox/brand-generator-web-library\": \"…\" },\n  \"scripts\": { \"prepare\": \"turborepo-configuration next-js-application && brand-asset-copy && (husky || true)\" },\n}\n```\n\nThe copies are build output, not source: the site's `.gitignore` ignores `public/source/` except its own folders\n(`/public/source/*`, then `!/public/source/photo/` and so on). Files dropped from the list stay in a local\n`public/source/` until it is deleted; fresh installs never have them.",
+  "modules": [
+    {
+      "name": "asset-compose",
+      "summary": "",
+      "exports": [
+        {
+          "name": "selectCompositions",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/asset-compose",
+          "signatures": [
+            "selectCompositions(design: BrandDesign, backgrounds: Backgrounds | undefined, own: string | undefined, style: string, direction?: string): [string, string][]"
+          ],
+          "summary": "The backgrounds (corner style, canvas) an asset in color style `style` is added to, as configured. `own` is the\nasset's corner style (for a selection per corner style); `direction` the logotype's (for a selection of directions).",
+          "examples": [
+            "selectCompositions(design, settings.backgrounds, \"rounded\", \"black\"); // [[\"square\", \"padded\"], [\"square\", \"1x1\"], …]"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "composeAsset",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/asset-compose",
+          "signatures": [
+            "composeAsset(design: BrandDesign, asset: Layers, label: string, background: Input, canvas: string, corner: string, style?: string): Layers"
+          ],
+          "summary": "Adds an asset to the background on a canvas (`add/background/…`): the background fitted to the canvas, the asset\nplaced by its spaced part (its insets skipped), its layer style the composition's, its guides before the\nbackground's. On a print canvas the asset must stay in the safe area, translucent colors become the canvas's\ntranslucent palette, and the cut line and safe area join the guides. An asset with a `fit` size is scaled as that\nsize would be, then centered (it must fit on the canvas). In a color style (`style`) with a photo on the canvas,\nthe photo comes with the background.",
+          "examples": [
+            "const onBackground = composeAsset(design, icon, \"icon\", background, \"1x1\", \"square\", \"black\");"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "placed",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/asset-compose",
+          "signatures": ["placed(node: XmlNode, transform: string): XmlNode"],
+          "summary": "Adds a transform to a drawn element, keeping the attribute order: geometry, `transform`, `style`, then `inkscape:*`.",
+          "examples": [
+            "placed(element(\"path\", [[\"d\", \"M 0 0\"], [\"inkscape:label\", \"icon\"]]), \"translate(16 16)\");"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "styled",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/asset-compose",
+          "signatures": ["styled(node: XmlNode, properties: [string, string][]): XmlNode"],
+          "summary": "Adds style properties to an element: merged into its `style`, or a new `style` before its `inkscape:*` attributes.",
+          "examples": ["styled(rect, [[\"fill\", \"{background}\"]]);"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "asset-document",
+      "summary": "",
+      "exports": [
+        {
+          "name": "VARIANTS",
+          "kind": "constant",
+          "import": "@sharadox/brand-generator-web-library/asset-document",
+          "signatures": ["VARIANTS: readonly [readonly [], readonly [\"template\"], readonly [\"add\", \"template\"]]"],
+          "summary": "The 3 variants of every asset folder: artwork only, guides only (`template`), both (`add/template`).",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "writeSkeleton",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/asset-document",
+          "signatures": ["writeSkeleton(design: BrandDesign, layers: Layers, variant: readonly string[]): XmlNode"],
+          "summary": "The `inkscape.svg` tree of one variant (its folder, from `VARIANTS`): the root, the editor settings, the `index`\nlayer (the artwork) and the locked `template` group (the guides).",
+          "examples": ["const tree = writeSkeleton(design, layers, [\"template\"]);"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "writeDocuments",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/asset-document",
+          "signatures": [
+            "writeDocuments(design: BrandDesign, folder: string[], style: string, layers: Layers, exports: Exports): AssetDocument[]"
+          ],
+          "summary": "The 3 variant documents of one asset folder.",
+          "examples": [
+            "documents.push(...writeDocuments(design, [\"icon\", \"square\", \"black\", \"brand\"], \"black\", layers, exports));"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "Layers",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/asset-document/type",
+          "signatures": ["interface Layers"],
+          "summary": "Everything that differs between assets: what goes into the `inkscape.svg` skeleton.",
+          "examples": [],
+          "members": [
+            {
+              "name": "namedView",
+              "type": "XmlNode",
+              "optional": false,
+              "summary": "The editor settings (`sodipodi:namedview`), read from the input.",
+              "default": ""
+            },
+            {
+              "name": "width",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "height",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "inset",
+              "type": "[number, number]",
+              "optional": false,
+              "summary": "The empty part at the top and the bottom that vertical spacing skips (a text line's outer parts).",
+              "default": ""
+            },
+            {
+              "name": "indexStyle",
+              "type": "[string, string][]",
+              "optional": false,
+              "summary": "The `index` layer style, without `display`.",
+              "default": ""
+            },
+            {
+              "name": "index",
+              "type": "XmlNode[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "guideStrokeWidth",
+              "type": "string",
+              "optional": false,
+              "summary": "The `template` group's stroke width (`0.05` or `calc(0.05 * 33.75)`).",
+              "default": ""
+            },
+            {
+              "name": "template",
+              "type": "XmlNode[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "fit",
+              "type": "[number, number]",
+              "optional": true,
+              "summary": "Placed on canvases as an asset of this size would be (its scale), then centered (default: its own size).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "AssetDocument",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/asset-document/type",
+          "signatures": ["interface AssetDocument"],
+          "summary": "One file set to write: its folder (under `source/`), color style, tree with palette tokens, size and exports.",
+          "examples": [],
+          "members": [
+            {
+              "name": "folder",
+              "type": "string[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "style",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "tree",
+              "type": "XmlNode",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "width",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "height",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "exports",
+              "type": "Exports",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "background-generate",
+      "summary": "",
+      "exports": [
+        {
+          "name": "placeBackground",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/background-generate",
+          "signatures": [
+            "placeBackground(design: BrandDesign, input: Input, canvas: string, corner: string, assetWidth: number, assetHeight: number, style?: string): Layers"
+          ],
+          "summary": "The background fitted to the canvas of an asset of the given size, in a corner style: every rect covering the\nwhole input covers the whole canvas, a circle centered on a square input keeps its share of the side (square\ncanvases only). Its corner radius is the corner style's × the scale the background's own asset (the input minus\nits padding) has on that canvas, so every asset gets the same background. A canvas with a radius rounds them to\nit instead. In a color style with a photo on that canvas, the photo covers the canvas over the flat background,\nunder its overlays (each painting its own box), in a group (`photo`), clipped to a rounded canvas's corners.",
+          "examples": ["const base = placeBackground(design, background, \"1x1\", \"square\", 32, 32, \"black\");"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "generateBackground",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/background-generate",
+          "signatures": ["generateBackground(design: BrandDesign, input: Input): AssetDocument[]"],
+          "summary": "The background alone, in its configured palette, corner styles, color styles and canvases.",
+          "examples": ["documents.push(...generateBackground(design, background));"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "compositionFolder",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/background-generate",
+          "signatures": [
+            "compositionFolder(design: BrandDesign, asset: string[], canvas: string, corner: string, style: string): string[]"
+          ],
+          "summary": "The folder of an asset added to the background: `<asset>/add/background/[<canvas>/]<corner>/<color style>/<palette>`.",
+          "examples": [
+            "compositionFolder(design, [\"icon\", \"square\", \"black\", \"brand\"], \"1x1\", \"square\", \"black\");"
+          ],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "brand-asset-copy",
+      "summary": "",
+      "exports": [
+        {
+          "name": "BRAND_ASSET_FILE",
+          "kind": "constant",
+          "import": "@sharadox/brand-generator-web-library/brand-asset-copy",
+          "signatures": ["BRAND_ASSET_FILE: \"brand-asset.json\""],
+          "summary": "The configuration file at a site's root.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "SERVED_FOLDER",
+          "kind": "constant",
+          "import": "@sharadox/brand-generator-web-library/brand-asset-copy",
+          "signatures": ["SERVED_FOLDER: \"public/source\""],
+          "summary": "Where the copies go, under the site's folder: served at `<domain>/source/<generated path>`.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "BrandAssetError",
+          "kind": "class",
+          "import": "@sharadox/brand-generator-web-library/brand-asset-copy",
+          "signatures": ["class BrandAssetError extends Error"],
+          "summary": "Why brand assets can't be copied (the install or build then fails).",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "readBrandAssetConfiguration",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/brand-asset-copy",
+          "signatures": ["readBrandAssetConfiguration(value: unknown): Required<BrandAssetConfiguration>"],
+          "summary": "Checks a parsed `brand-asset.json` and fills the defaults (`all: false`, `files: []`).",
+          "examples": [
+            "readBrandAssetConfiguration({ package: \"@sharadox/sharadox-brand-web-library\", files: [\"name/index.txt\"] });\n// { package: \"@sharadox/sharadox-brand-web-library\", all: false, files: [\"name/index.txt\"] }"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "copyBrandAssets",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/brand-asset-copy",
+          "signatures": ["copyBrandAssets(properties: BrandAssetCopyOptions): BrandAssetCopyResult"],
+          "summary": "Copies a brand library's generated assets into a site's `public/source/`, so the site serves them as static files at\n`<domain>/source/<generated path>` (the same path as in the package: `distribution/<path>`, exported as\n`<package>/source/<path>`). Configured by the site's `brand-asset.json`:\n\n- `files` (the default, the owner's decision): only the assets the site uses (application icons, logo files, share\n  images, email logos);\n- `all: true`: every asset file of the package (SVG, PNG, ICO, PDF, TXT; never code, never the editable\n  `inkscape.svg`). For Sharadox that is about 134 MB, stored again by every Vercel deployment (Deployment Storage\n  limits and price): it needs the owner's yes before anyone turns it on.\n\nA listed file the package doesn't have, an unsafe path or a package that isn't installed throws a `BrandAssetError`,\nso the install or build fails instead of a site missing a file.",
+          "examples": [
+            "// brand-asset.json: { \"package\": \"@sharadox/sharadox-brand-web-library\", \"all\": false,\n//   \"files\": [\"icon/rounded/black/brand/add/background/square/black/background/192x192.png\"] }\ncopyBrandAssets({ root: process.cwd() }).files.length; // 1"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "BrandAssetConfiguration",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/brand-asset-copy/type",
+          "signatures": ["interface BrandAssetConfiguration"],
+          "summary": "A site's `brand-asset.json`: which brand assets it serves at `<domain>/source/<generated path>`.",
+          "examples": [],
+          "members": [
+            {
+              "name": "package",
+              "type": "string",
+              "optional": false,
+              "summary": "The brand library's package name, for example `@sharadox/sharadox-brand-web-library`.",
+              "default": ""
+            },
+            {
+              "name": "all",
+              "type": "boolean",
+              "optional": true,
+              "summary": "`false` (the default, the owner's decision): only `files`. `true`: every asset file of the package, about 134 MB\nfor Sharadox's set, stored again by every Vercel deployment; needs the owner's yes before anyone turns it on.",
+              "default": ""
+            },
+            {
+              "name": "files",
+              "type": "string[]",
+              "optional": true,
+              "summary": "Generated paths, as in the package's `distribution/<path>` (exported as `<package>/source/<path>`).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "BrandAssetCopyOptions",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/brand-asset-copy/type",
+          "signatures": ["interface BrandAssetCopyOptions"],
+          "summary": "Where to copy from and to.",
+          "examples": [],
+          "members": [
+            {
+              "name": "root",
+              "type": "string",
+              "optional": false,
+              "summary": "The site's folder, holding `brand-asset.json`, its `package.json` and `public/`.",
+              "default": ""
+            },
+            {
+              "name": "configuration",
+              "type": "BrandAssetConfiguration",
+              "optional": true,
+              "summary": "The configuration; read from `<root>/brand-asset.json` when left out.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "BrandAssetCopyResult",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/brand-asset-copy/type",
+          "signatures": ["interface BrandAssetCopyResult"],
+          "summary": "What was copied.",
+          "examples": [],
+          "members": [
+            {
+              "name": "source",
+              "type": "string",
+              "optional": false,
+              "summary": "The brand package's `distribution/` folder.",
+              "default": ""
+            },
+            {
+              "name": "files",
+              "type": "string[]",
+              "optional": false,
+              "summary": "The generated paths copied into `public/source/`.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "brand-check",
+      "summary": "",
+      "exports": [
+        {
+          "name": "CHECKSUM_FILE",
+          "kind": "constant",
+          "import": "@sharadox/brand-generator-web-library/brand-check",
+          "signatures": ["CHECKSUM_FILE: \"source/generator/checksum.txt\""],
+          "summary": "The checksum list of a brand library: one `<sha256>  <path under source/>` line per generated file, sorted.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "writeChecksums",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/brand-check",
+          "signatures": ["writeChecksums(repository: string, folders: string[]): void"],
+          "summary": "Writes the checksum list of every file in the generated folders (under `source/`).",
+          "examples": [
+            "writeChecksums(\"/home/ubuntu/source/sharadox-brand-web-library\", [\"icon\", \"logotype\", \"text/separator\"]);"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "checkBrand",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/brand-check",
+          "signatures": ["checkBrand(repository: string): BrandCheck"],
+          "summary": "Compares a brand library's generated files with its checksum list: what is missing, changed, or not listed in a\nfolder the list covers (its paths' first folders). All empty means every generated file is exactly as generated.",
+          "examples": [
+            "checkBrand(\"/home/ubuntu/source/sharadox-brand-web-library\"); // { missing: [], changed: [], unlisted: [] }"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "BrandCheck",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/brand-check/type",
+          "signatures": ["interface BrandCheck"],
+          "summary": "How a brand library's generated files differ from its checksum list.",
+          "examples": [],
+          "members": [
+            {
+              "name": "missing",
+              "type": "string[]",
+              "optional": false,
+              "summary": "Listed, but not there.",
+              "default": ""
+            },
+            {
+              "name": "changed",
+              "type": "string[]",
+              "optional": false,
+              "summary": "There, but with other bytes.",
+              "default": ""
+            },
+            {
+              "name": "unlisted",
+              "type": "string[]",
+              "optional": false,
+              "summary": "There, in a generated folder, but not listed.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "brand-design",
+      "summary": "",
+      "exports": [
+        {
+          "name": "BrandDesign",
+          "kind": "class",
+          "import": "@sharadox/brand-generator-web-library/brand-design",
+          "signatures": ["class BrandDesign"],
+          "summary": "A brand's design, as its configuration defines it: the lookups every generator step needs (color styles and their\ncolors, palette tokens, corner radii, canvases and the placement math).",
+          "examples": [
+            "const design = new BrandDesign(readConfiguration(json));\ndesign.hex(\"black\", \"brand\"); // \"#ffffff\""
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "writeTransform",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/brand-design",
+          "signatures": ["writeTransform(properties: Placement): string"],
+          "summary": "A placement as an SVG transform: `translate(x y)`, then ` scale(s)` when scaled.",
+          "examples": ["writeTransform({ x: 690, y: 270, scale: 16.875 }); // \"translate(690 270) scale(16.875)\""],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "Placement",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/brand-design/type",
+          "signatures": ["interface Placement"],
+          "summary": "Where an asset goes on a canvas: moved by `x`, `y`, then scaled by `scale`.",
+          "examples": [],
+          "members": [
+            {
+              "name": "x",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "y",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "scale",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "brand-generate",
+      "summary": "",
+      "exports": [
+        {
+          "name": "generateBrand",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/brand-generate",
+          "signatures": ["generateBrand(options: BrandGenerateOptions): Promise<void>"],
+          "summary": "Generates a brand library from its inputs (`source/generator/input/`: `index.json`, the configuration, and the\nhand-drawn drawings and texts): every asset folder under `source/` is deleted and written again (`inkscape.svg`,\n`index.svg` with its gradients and photos, print PDFs and two-sided cards, texts), the SVGs are formatted with the brand's Prettier, the PNGs and favicons are exported\nwith Inkscape and ImageMagick (reusing every cached one whose `inkscape.svg` did not change), and a React component\nis written beside every `index.svg`. The output is deterministic.",
+          "examples": ["await generateBrand({ repository: \"/home/ubuntu/source/sharadox-brand-web-library\" });"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "BrandGenerateOptions",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/brand-generate/type",
+          "signatures": ["interface BrandGenerateOptions"],
+          "summary": "How a brand library is generated.",
+          "examples": [],
+          "members": [
+            {
+              "name": "repository",
+              "type": "string",
+              "optional": false,
+              "summary": "The brand repository (its `source/generator/input/` holds the inputs; `source/` receives the assets).",
+              "default": ""
+            },
+            {
+              "name": "images",
+              "type": "boolean",
+              "optional": true,
+              "summary": "Export the PNGs and favicons (default true; false: SVGs, PDFs and texts only, much faster).",
+              "default": ""
+            },
+            {
+              "name": "workers",
+              "type": "number",
+              "optional": true,
+              "summary": "Parallel Inkscape exports (default: the processors minus 2, at least 1).",
+              "default": ""
+            },
+            {
+              "name": "cache",
+              "type": "string",
+              "optional": true,
+              "summary": "Where the image cache lives (default `$XDG_CACHE_HOME` or `~/.cache`, then `brand-generator-web-library/image-cache/<package name without its scope>`); on the same file system as the brand.",
+              "default": ""
+            },
+            {
+              "name": "components",
+              "type": "boolean",
+              "optional": true,
+              "summary": "Write a React component beside every `index.svg` (default true).",
+              "default": ""
+            },
+            {
+              "name": "run",
+              "type": "(program: string, parameters: string[], folder?: string) => Promise<unknown>",
+              "optional": true,
+              "summary": "Runs Inkscape, ImageMagick and Prettier (default: the real programs).",
+              "default": ""
+            },
+            {
+              "name": "log",
+              "type": "(message: string) => void",
+              "optional": true,
+              "summary": "Progress messages (default: standard error).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "brand-generate/default-background",
+      "summary": "",
+      "exports": [
+        {
+          "name": "DEFAULT_BACKGROUND",
+          "kind": "constant",
+          "import": "@sharadox/brand-generator-web-library/brand-generate/default-background",
+          "signatures": [
+            "DEFAULT_BACKGROUND: \"<svg\\n\\txmlns=\\\"http://www.w3.org/2000/svg\\\"\\n\\tviewBox=\\\"0 0 64 64\\\"\\n\\txmlns:inkscape=\\\"http://www.inkscape.org/namespaces/inkscape\\\"\\n\\txmlns:sodipodi=\\\"htt…"
+          ],
+          "summary": "",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "color-rgb",
+      "summary": "",
+      "exports": [
+        {
+          "name": "writeRgb",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/color-rgb",
+          "signatures": ["writeRgb(hex: string): string | undefined"],
+          "summary": "A `#rrggbb` color as CSS Color 4 `rgb(r g b)`, or nothing when it is not one.",
+          "examples": ["writeRgb(\"#a1a1a1\"); // \"rgb(161 161 161)\""],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "component-write",
+      "summary": "",
+      "exports": [
+        {
+          "name": "componentName",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/component-write",
+          "signatures": ["componentName(folder: string[]): string"],
+          "summary": "A component's name from its folder under `source/`: every folder name in Pascal case, joined (after `Digit` when\nit starts with a digit, a digit character's folder).",
+          "examples": [
+            "componentName([\"icon\", \"rounded\", \"inherit\", \"brand\"]); // \"IconRoundedInheritBrand\"\ncomponentName([\"background\", \"16x9\", \"square\", \"black\", \"background\"]); // \"Background16x9SquareBlackBackground\""
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "writeComponent",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/component-write",
+          "signatures": ["writeComponent(folder: string[], svg: string): string"],
+          "summary": "The React component of an `index.svg`: the drawing as inline SVG (colors of a light/dark style as `light-dark()`,\nwhich follows the CSS `color-scheme` where it is drawn), named `label` for assistive technology or hidden from it\nwhen there is none, and every other SVG property passed on (a `className`, a size).",
+          "examples": ["writeComponent([\"icon\", \"square\", \"black\", \"brand\"], svgText);"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "writeComponents",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/component-write",
+          "signatures": [
+            "writeComponents(repository: string, folders: string[], command?: (program: string, parameters: string[], folder: string) => Promise<unknown>): Promise<void>"
+          ],
+          "summary": "Writes `index.tsx` beside every given `index.svg` folder (absolute paths under the repository's `source/`), then\nformats them with the brand's Prettier.",
+          "examples": ["await writeComponents(\"/home/ubuntu/source/sharadox-brand-web-library\", folders);"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "configuration",
+      "summary": "",
+      "exports": [
+        {
+          "name": "Configuration",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface Configuration"],
+          "summary": "A brand's configuration: everything that is a brand choice (colors, color styles, corner styles, typefaces,\nweights, canvases, which variants each asset gets and what it exports). Every name used must be defined.",
+          "examples": [],
+          "members": [
+            {
+              "name": "fonts",
+              "type": "string",
+              "optional": false,
+              "summary": "The folder of the font files (the `FONTS` environment variable overrides it).",
+              "default": ""
+            },
+            {
+              "name": "palettes",
+              "type": "string[]",
+              "optional": false,
+              "summary": "Every palette (color role); an input color shared by several becomes the input's own palette, else the first.",
+              "default": ""
+            },
+            {
+              "name": "guide",
+              "type": "string",
+              "optional": false,
+              "summary": "The color of every template guide.",
+              "default": ""
+            },
+            {
+              "name": "editor",
+              "type": "{ page: string; grid: string }",
+              "optional": false,
+              "summary": "Which palettes the Inkscape page (`page`) and grid (`grid`) take.",
+              "default": ""
+            },
+            {
+              "name": "colorStyles",
+              "type": "ColorStyleSettings[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "cornerStyles",
+              "type": "CornerStyleSettings[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "typefaces",
+              "type": "TypefaceSettings[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "weights",
+              "type": "WeightSettings[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "padding",
+              "type": "number",
+              "optional": false,
+              "summary": "The padding of the `padded` canvas, around the asset.",
+              "default": ""
+            },
+            {
+              "name": "canvases",
+              "type": "CanvasSettings[]",
+              "optional": false,
+              "summary": "The ratio and print canvases (the `padded` canvas always exists).",
+              "default": ""
+            },
+            {
+              "name": "png",
+              "type": "{ longestSide: number }",
+              "optional": false,
+              "summary": "`longestSide` of `index.png`, unless the canvas is already bigger.",
+              "default": ""
+            },
+            {
+              "name": "separator",
+              "type": "string",
+              "optional": false,
+              "summary": "The text separator when the brand has no `text/separator/index/index.txt` input.",
+              "default": ""
+            },
+            {
+              "name": "icon",
+              "type": "IconSettings",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "background",
+              "type": "BackgroundSettings",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "phrases",
+              "type": "PhraseSettings[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "logotype",
+              "type": "LogotypeSettings | LogotypeSettings[]",
+              "optional": true,
+              "summary": "The icon with a phrase (or several: each its own folder); none: no logotype.",
+              "default": ""
+            },
+            {
+              "name": "characters",
+              "type": "CharacterSettings",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "print",
+              "type": "PrintSettings",
+              "optional": true,
+              "summary": "The print standard of the print canvases' PDFs.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PrintSettings",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface PrintSettings"],
+          "summary": "The output intent of every print PDF (PDF/X-1a:2001): a registered characterization, named, not embedded.",
+          "examples": [],
+          "members": [
+            {
+              "name": "outputConditionIdentifier",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "outputCondition",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "registryName",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "date",
+              "type": "[number, number, number]",
+              "optional": false,
+              "summary": "The creation date written in every PDF, so runs give the same files.",
+              "default": ""
+            },
+            {
+              "name": "producer",
+              "type": "string",
+              "optional": true,
+              "summary": "The PDF's Producer (default `sharadox-brand-generator`).",
+              "default": ""
+            },
+            {
+              "name": "cards",
+              "type": "CardSettings[]",
+              "optional": true,
+              "summary": "Two-sided print cards: one PDF of two pages, the front and the back (none: each side is its own PDF only).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "CardSettings",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface CardSettings"],
+          "summary": "A two-sided print card: `<folder>/index.pdf`, page 1 the front, page 2 the back.",
+          "examples": [],
+          "members": [
+            {
+              "name": "folder",
+              "type": "string",
+              "optional": false,
+              "summary": "Where the card's PDF goes, under `source/` (kebab-case folders: `business-card/square/black`).",
+              "default": ""
+            },
+            {
+              "name": "front",
+              "type": "string",
+              "optional": false,
+              "summary": "The front: a generated folder of an asset on a print canvas (`…/add/background/business-card/…`).",
+              "default": ""
+            },
+            {
+              "name": "back",
+              "type": "string",
+              "optional": false,
+              "summary": "The back: another one, on the same print canvas and in the same color style.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "ColorStyleSettings",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface ColorStyleSettings"],
+          "summary": "A color style: its own colors (and print CMYK percentages), or a light/dark pair of other color styles.",
+          "examples": [],
+          "members": [
+            {
+              "name": "name",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "colors",
+              "type": "Record<string, string>",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "cmyk",
+              "type": "Record<string, [number, number, number, number]>",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "gradients",
+              "type": "Record<string, GradientSettings>",
+              "optional": true,
+              "summary": "Palettes painted with a gradient in this color style (their `colors` value stays the flat color: the input's\ncolor and the fallback); a light/dark pair's two styles must have the same gradient shape.",
+              "default": ""
+            },
+            {
+              "name": "light",
+              "type": "string",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "dark",
+              "type": "string",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "GradientSettings",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface GradientSettings"],
+          "summary": "A linear gradient: across the painted shape's box, by its CSS `angle` (degrees; only where the box is known: text\nlines and overlays) or by the line from (`x1`, `y1`) to (`x2`, `y2`) in the box's fractions.",
+          "examples": [],
+          "members": [
+            {
+              "name": "angle",
+              "type": "number",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "x1",
+              "type": "number",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "y1",
+              "type": "number",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "x2",
+              "type": "number",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "y2",
+              "type": "number",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "stops",
+              "type": "GradientStop[]",
+              "optional": false,
+              "summary": "At least two, their offsets from 0 to 1 in order.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "GradientStop",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface GradientStop"],
+          "summary": "",
+          "examples": [],
+          "members": [
+            {
+              "name": "offset",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "color",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "opacity",
+              "type": "number",
+              "optional": true,
+              "summary": "From 0 to 1 (default 1; print needs 1).",
+              "default": ""
+            },
+            {
+              "name": "cmyk",
+              "type": "[number, number, number, number]",
+              "optional": true,
+              "summary": "The stop's print color, in percentages (needed on print canvases).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "CornerStyleSettings",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface CornerStyleSettings"],
+          "summary": "",
+          "examples": [],
+          "members": [
+            {
+              "name": "name",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "radius",
+              "type": "number",
+              "optional": false,
+              "summary": "The corner radius at the input's size (0 = sharp).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "TypefaceSettings",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface TypefaceSettings"],
+          "summary": "",
+          "examples": [],
+          "members": [
+            {
+              "name": "name",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "family",
+              "type": "string",
+              "optional": false,
+              "summary": "The CSS font family.",
+              "default": ""
+            },
+            {
+              "name": "file",
+              "type": "string",
+              "optional": false,
+              "summary": "The font file name; `{weight}` becomes the weight's `file`.",
+              "default": ""
+            },
+            {
+              "name": "style",
+              "type": "string",
+              "optional": true,
+              "summary": "The CSS font style (`italic`; default none: normal).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "WeightSettings",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface WeightSettings"],
+          "summary": "",
+          "examples": [],
+          "members": [
+            {
+              "name": "name",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "value",
+              "type": "number",
+              "optional": false,
+              "summary": "The CSS font weight.",
+              "default": ""
+            },
+            {
+              "name": "file",
+              "type": "string",
+              "optional": false,
+              "summary": "The font file's weight part (`Regular`, `SemiBold`…).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "CanvasSettings",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface CanvasSettings"],
+          "summary": "",
+          "examples": [],
+          "members": [
+            {
+              "name": "name",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "width",
+              "type": "number",
+              "optional": false,
+              "summary": "The size (a print canvas: in millimeters, bleed included).",
+              "default": ""
+            },
+            {
+              "name": "height",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "assetWidth",
+              "type": "number",
+              "optional": true,
+              "summary": "The width of every asset on it (none: as large as possible within half the canvas), centered.",
+              "default": ""
+            },
+            {
+              "name": "print",
+              "type": "PrintCanvas",
+              "optional": true,
+              "summary": "A print canvas: it also gets a PDF.",
+              "default": ""
+            },
+            {
+              "name": "radius",
+              "type": "number",
+              "optional": true,
+              "summary": "The canvas's corner radius: transparent beyond it (default none: square).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PrintCanvas",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface PrintCanvas"],
+          "summary": "A print canvas's bleed, safe margin, and the palette that replaces translucent colors.",
+          "examples": [],
+          "members": [
+            {
+              "name": "bleed",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "safe",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "translucent",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "Exports",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface Exports"],
+          "summary": "What an asset exports besides `inkscape.svg` and `index.svg`.",
+          "examples": [],
+          "members": [
+            {
+              "name": "png",
+              "type": "boolean",
+              "optional": false,
+              "summary": "`index.png` (color styles with colors of their own only).",
+              "default": ""
+            },
+            {
+              "name": "sizes",
+              "type": "number[]",
+              "optional": true,
+              "summary": "Extra square PNGs, square canvases only.",
+              "default": ""
+            },
+            {
+              "name": "favicon",
+              "type": "number[]",
+              "optional": true,
+              "summary": "The sizes packed into `favicon.ico`, square canvases only.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "Backgrounds",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface Backgrounds"],
+          "summary": "The backgrounds an asset is added to (`add/background/…`).",
+          "examples": [],
+          "members": [
+            {
+              "name": "cornerStyles",
+              "type": "string[] | Record<string, string[]>",
+              "optional": false,
+              "summary": "A list, or (assets with corner styles) a list per asset corner style.",
+              "default": ""
+            },
+            {
+              "name": "canvases",
+              "type": "Record<string, string[] | { colorStyles: string[]; directions?: string[] }>",
+              "optional": false,
+              "summary": "Each canvas, with the color styles made on it (or those and the logotype directions).",
+              "default": ""
+            },
+            {
+              "name": "directions",
+              "type": "string[]",
+              "optional": true,
+              "summary": "Only these logotype directions.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "IconSettings",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface IconSettings"],
+          "summary": "",
+          "examples": [],
+          "members": [
+            {
+              "name": "palette",
+              "type": "string",
+              "optional": false,
+              "summary": "The palette the input is drawn in, and the icon's folder.",
+              "default": ""
+            },
+            {
+              "name": "palettes",
+              "type": "string[]",
+              "optional": true,
+              "summary": "Every palette the icon is drawn in (default: `palette` only).",
+              "default": ""
+            },
+            {
+              "name": "folders",
+              "type": "string[]",
+              "optional": true,
+              "summary": "More icons drawn with these same settings (default none): each its own input,\n`<folder>/<sharp corner style>/<color style>/<palette>/add/template/inkscape.svg`, written to\n`<folder>/<corner style>/<color style>/<palette>/…`; kebab-case folders separated by `/` (`calendar/icon`: a\nproduct's icon).",
+              "default": ""
+            },
+            {
+              "name": "cornerStyles",
+              "type": "string[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "colorStyles",
+              "type": "string[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "exports",
+              "type": "Exports",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "backgrounds",
+              "type": "Backgrounds",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "BackgroundSettings",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface BackgroundSettings"],
+          "summary": "",
+          "examples": [],
+          "members": [
+            {
+              "name": "palette",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "cornerStyles",
+              "type": "string[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "colorStyles",
+              "type": "string[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "canvases",
+              "type": "string[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "exports",
+              "type": "Exports",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "photos",
+              "type": "PhotoSettings[]",
+              "optional": true,
+              "summary": "Photos instead of the flat background, per color style and canvas, with overlays (default none).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PhotoSettings",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface PhotoSettings"],
+          "summary": "A photo filling a canvas (cover) in one color style, over the background's flat color, under its overlays.",
+          "examples": [],
+          "members": [
+            {
+              "name": "colorStyle",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "canvas",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "file",
+              "type": "string",
+              "optional": false,
+              "summary": "The photo (a JPEG), from `source/generator/input/`.",
+              "default": ""
+            },
+            {
+              "name": "print",
+              "type": "string",
+              "optional": true,
+              "summary": "A print canvas's photo as printed: a CMYK JPEG of the same picture (overlays already in it).",
+              "default": ""
+            },
+            {
+              "name": "overlays",
+              "type": "OverlaySettings[]",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "OverlaySettings",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface OverlaySettings"],
+          "summary": "A rectangle painted over the photo (default: the whole canvas), in a palette, with an opacity (default 1).",
+          "examples": [],
+          "members": [
+            {
+              "name": "palette",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "opacity",
+              "type": "number",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "x",
+              "type": "number",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "y",
+              "type": "number",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "width",
+              "type": "number",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "height",
+              "type": "number",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PhraseSettings",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface PhraseSettings"],
+          "summary": "A text asset written from `input/<name>/index.txt`, or one per item data folder (language).",
+          "examples": [],
+          "members": [
+            {
+              "name": "name",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "directions",
+              "type": "string[]",
+              "optional": false,
+              "summary": "`left-to-right`, `right-to-left`, `top-to-bottom`, `bottom-to-top`.",
+              "default": ""
+            },
+            {
+              "name": "reversed",
+              "type": "boolean",
+              "optional": true,
+              "summary": "Right-to-left and bottom-to-top follow their direction.",
+              "default": ""
+            },
+            {
+              "name": "typefaces",
+              "type": "string[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "weights",
+              "type": "string[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "casings",
+              "type": "string[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "colorStyles",
+              "type": "string[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "palettes",
+              "type": "string[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "exports",
+              "type": "Exports",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "backgrounds",
+              "type": "Backgrounds",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "labeled",
+              "type": "LabeledSettings",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "letterSpacing",
+              "type": "number",
+              "optional": true,
+              "summary": "Space between letters, in em (default 0).",
+              "default": ""
+            },
+            {
+              "name": "lines",
+              "type": "PhraseLine[]",
+              "optional": true,
+              "summary": "Several lines, each with its own style: the input's lines (one per line of `index.txt`) and other phrases'\n(none: one line). Left to right only.",
+              "default": ""
+            },
+            {
+              "name": "lineHeight",
+              "type": "number",
+              "optional": true,
+              "summary": "The height a line takes at size 1 (default 32, the text box; 22, the font size, is CSS's `line-height: 1`).",
+              "default": ""
+            },
+            {
+              "name": "align",
+              "type": "string",
+              "optional": true,
+              "summary": "How the lines line up: `start` (default), `center` or `end`.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PhraseLine",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface PhraseLine"],
+          "summary": "One line of a multi-line phrase: the input's next line, or another phrase's text (`phrase`: all its lines, their own\nstyles over this one's), in the phrase's variant unless it sets its own typeface, weight, casing or palette.",
+          "examples": [],
+          "members": [
+            {
+              "name": "phrase",
+              "type": "string",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "typeface",
+              "type": "string",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "weight",
+              "type": "string",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "casing",
+              "type": "string",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "palette",
+              "type": "string",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "size",
+              "type": "number",
+              "optional": true,
+              "summary": "The line's scale (default 1).",
+              "default": ""
+            },
+            {
+              "name": "letterSpacing",
+              "type": "number",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "lineHeight",
+              "type": "number",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "gap",
+              "type": "number",
+              "optional": true,
+              "summary": "Space above the line, at size 1 (default 0).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "LogotypeSettings",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface LogotypeSettings"],
+          "summary": "The icon with a phrase, in every font and casing of that phrase.",
+          "examples": [],
+          "members": [
+            {
+              "name": "folder",
+              "type": "string",
+              "optional": true,
+              "summary": "The folder it is written to (default `logotype`).",
+              "default": ""
+            },
+            {
+              "name": "phrase",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "palette",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "phrasePalette",
+              "type": "string",
+              "optional": true,
+              "summary": "The palette of the phrase (default `palette`).",
+              "default": ""
+            },
+            {
+              "name": "phraseScale",
+              "type": "number",
+              "optional": true,
+              "summary": "The phrase's scale beside the icon (default 1).",
+              "default": ""
+            },
+            {
+              "name": "placement",
+              "type": "string",
+              "optional": true,
+              "summary": "How it goes on canvases: `canvas` (default: as large as possible within half the canvas) or `icon` (its icon at\nthe icon's own size there, the whole centered).",
+              "default": ""
+            },
+            {
+              "name": "gap",
+              "type": "number",
+              "optional": false,
+              "summary": "The space between the icon and the phrase.",
+              "default": ""
+            },
+            {
+              "name": "parts",
+              "type": "boolean",
+              "optional": true,
+              "summary": "Also write each logotype's two parts (default off), so a site can make each its own link: `part/icon` and\n`part/phrase` in the logotype's folder, cut from the logotype's own drawing at the icon's edge\n(the icon's part is exactly its square, so at a whole-pixel height the phrase's part starts on a pixel). Put side by\nside (one above the other for `top-to-bottom` and `bottom-to-top`) at the same height (width), they draw exactly\nthe logotype. No images, no backgrounds, no added phrases: the SVGs and their components only.",
+              "default": ""
+            },
+            {
+              "name": "addGap",
+              "type": "number",
+              "optional": false,
+              "summary": "The space between the logotype and an added phrase.",
+              "default": ""
+            },
+            {
+              "name": "add",
+              "type": "AddedPhrase[]",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "directions",
+              "type": "string[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "cornerStyles",
+              "type": "string[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "colorStyles",
+              "type": "string[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "exports",
+              "type": "Exports",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "backgrounds",
+              "type": "Backgrounds",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "AddedPhrase",
+          "kind": "type",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["type AddedPhrase = string | PhraseSelection"],
+          "summary": "A phrase added to the logotype: its name, or a selection of its variants.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PhraseSelection",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface PhraseSelection"],
+          "summary": "",
+          "examples": [],
+          "members": [
+            {
+              "name": "phrase",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "typefaces",
+              "type": "string[]",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "weights",
+              "type": "string[]",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "casings",
+              "type": "string[]",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "palettes",
+              "type": "string[]",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "backgrounds",
+              "type": "Backgrounds",
+              "optional": true,
+              "summary": "More backgrounds for the logotype with this phrase.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "LabeledSettings",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface LabeledSettings"],
+          "summary": "A phrase drawn with labels marking extents of it.",
+          "examples": [],
+          "members": [
+            {
+              "name": "folder",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "labels",
+              "type": "LabelSettings[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "typeface",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "weight",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "palette",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "fillOpacity",
+              "type": "number",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "borderOpacity",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "borderWidth",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "gap",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "padding",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "scale",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "line",
+              "type": "LineSettings",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "qr",
+              "type": "QrSettings",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "radii",
+              "type": "Record<string, number>",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "colorStyles",
+              "type": "string[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "exports",
+              "type": "Exports",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "backgrounds",
+              "type": "Backgrounds",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "LabelSettings",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface LabelSettings"],
+          "summary": "",
+          "examples": [],
+          "members": [
+            {
+              "name": "text",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "extent",
+              "type": "string",
+              "optional": false,
+              "summary": "`whole`, or `domain` (after the last `@`).",
+              "default": ""
+            },
+            {
+              "name": "side",
+              "type": "string",
+              "optional": false,
+              "summary": "`top` or `bottom`.",
+              "default": ""
+            },
+            {
+              "name": "qr",
+              "type": "string",
+              "optional": true,
+              "summary": "A QR code of this text (`{whole}`, `{domain}`).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "QrSettings",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface QrSettings"],
+          "summary": "",
+          "examples": [],
+          "members": [
+            {
+              "name": "palette",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "code",
+              "type": "number",
+              "optional": false,
+              "summary": "The side the code is drawn at.",
+              "default": ""
+            },
+            {
+              "name": "display",
+              "type": "number",
+              "optional": false,
+              "summary": "The side the code is shown at in labeled layouts.",
+              "default": ""
+            },
+            {
+              "name": "padding",
+              "type": "number",
+              "optional": false,
+              "summary": "The space between the code and its box.",
+              "default": ""
+            },
+            {
+              "name": "errorCorrection",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "boxRadii",
+              "type": "Record<string, number>",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "moduleRadii",
+              "type": "Record<string, number>",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "assets",
+              "type": "QrAssets",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "QrAssets",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface QrAssets"],
+          "summary": "",
+          "examples": [],
+          "members": [
+            {
+              "name": "folder",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "kinds",
+              "type": "string[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "colorStyles",
+              "type": "string[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "exports",
+              "type": "Exports",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "backgrounds",
+              "type": "Backgrounds",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "LineSettings",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface LineSettings"],
+          "summary": "",
+          "examples": [],
+          "members": [
+            {
+              "name": "palette",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "opacity",
+              "type": "number",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "width",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "dash",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "gap",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "CharacterSettings",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/configuration/type",
+          "signatures": ["interface CharacterSettings"],
+          "summary": "",
+          "examples": [],
+          "members": [
+            {
+              "name": "exports",
+              "type": "Exports",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "backgrounds",
+              "type": "Backgrounds",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "configuration-merge",
+      "summary": "",
+      "exports": [
+        {
+          "name": "mergeConfiguration",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/configuration-merge",
+          "signatures": ["mergeConfiguration(base: unknown, patch: unknown): unknown"],
+          "summary": "Merges a JSON Merge Patch (RFC 7386) over a value: objects merge key by key, `null` removes a key, anything else\n(lists, numbers, text) replaces. A brand configuration can so be written as another one plus what differs.",
+          "examples": ["mergeConfiguration({ gap: 8, add: [\"description\"] }, { add: [] }); // { gap: 8, add: [] }"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "configuration-read",
+      "summary": "",
+      "exports": [
+        {
+          "name": "TEXT_DIRECTIONS",
+          "kind": "constant",
+          "import": "@sharadox/brand-generator-web-library/configuration-read",
+          "signatures": ["TEXT_DIRECTIONS: string[]"],
+          "summary": "The text directions a phrase can be written in.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "LOGOTYPE_DIRECTIONS",
+          "kind": "constant",
+          "import": "@sharadox/brand-generator-web-library/configuration-read",
+          "signatures": ["LOGOTYPE_DIRECTIONS: string[]"],
+          "summary": "The directions a logotype can be laid out in.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "ALIGNMENTS",
+          "kind": "constant",
+          "import": "@sharadox/brand-generator-web-library/configuration-read",
+          "signatures": ["ALIGNMENTS: string[]"],
+          "summary": "How a multi-line phrase's lines line up.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "logotypeList",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/configuration-read",
+          "signatures": ["logotypeList(configuration: Configuration): LogotypeSettings[]"],
+          "summary": "The configured logotypes, as a list (none, one or several).",
+          "examples": ["logotypeList(configuration).map(({ phrase }) => phrase); // [\"name\"]"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "readConfiguration",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/configuration-read",
+          "signatures": ["readConfiguration(value: unknown): Configuration"],
+          "summary": "Reads a brand configuration (parsed JSON): refuses unknown keys, missing keys, values of the wrong kind and every\nname used but not defined (a color style, palette, corner style, typeface, weight, casing, canvas, direction…).",
+          "examples": [
+            "const configuration = readConfiguration(JSON.parse(readFileSync(\"source/generator/input/index.json\", \"utf8\")));"
+          ],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "corner-apply",
+      "summary": "",
+      "exports": [
+        {
+          "name": "applyCornerToArtwork",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/corner-apply",
+          "signatures": ["applyCornerToArtwork(nodes: XmlNode[], radius: number): XmlNode[]"],
+          "summary": "The artwork (an `index` layer's children) in a corner style of radius `radius`: every path's external corners\nrounded (see `roundPath`); radius 0 leaves it as drawn.",
+          "examples": ["applyCornerToArtwork(icon.index, 1);"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "applyCornerToShapes",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/corner-apply",
+          "signatures": ["applyCornerToShapes(nodes: XmlNode[], cornerRadius: number, radius: number): XmlNode[]"],
+          "summary": "Guides or shapes in a corner style: every `rect` but `border` (which delimits the canvas, not a shape) gets\n`rx`/`ry` = `radius`, when the corner style (`cornerRadius`) is not sharp.",
+          "examples": ["applyCornerToShapes(icon.template, 1, 1);"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "correctly-rounded-math",
+      "summary": "",
+      "exports": [
+        {
+          "name": "sine",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/correctly-rounded-math",
+          "signatures": ["sine(angle: number): number"],
+          "summary": "The sine of an angle, correctly rounded.",
+          "examples": [
+            "sine(-2.3561944901922836); // -0.7071067811865909 (glibc's value; V8's Math.sin gives -0.707106781186591)"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "cosine",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/correctly-rounded-math",
+          "signatures": ["cosine(angle: number): number"],
+          "summary": "The cosine of an angle, correctly rounded.",
+          "examples": ["cosine(-0.7853981633968083); // 0.7071067811870001"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "tangent",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/correctly-rounded-math",
+          "signatures": ["tangent(angle: number): number"],
+          "summary": "The tangent of an angle, correctly rounded.",
+          "examples": ["tangent(0.3926990816987204); // 0.41421356237309065"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "arcTangent2",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/correctly-rounded-math",
+          "signatures": ["arcTangent2(y: number, x: number): number"],
+          "summary": "The angle of the point (x, y) from the positive x axis (`atan2`), correctly rounded.",
+          "examples": ["arcTangent2(-1, -4.440892294363961e-16); // -1.570796326794897"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "icon-generate",
+      "summary": "",
+      "exports": [
+        {
+          "name": "generateIcon",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/icon-generate",
+          "signatures": [
+            "generateIcon(design: BrandDesign, icon: Input, background: Input, folder?: string): AssetDocument[]"
+          ],
+          "summary": "The icon alone, in every configured corner style, color style and palette (`icon/<corner>/<color\nstyle>/<palette>`: the input's palette, or each of `palettes` in its place), and added to its configured\nbackgrounds. Another icon drawn with the same settings goes to its own `folder` (`calendar/icon`: one of\n`icon.folders`).",
+          "examples": [
+            "documents.push(...generateIcon(design, icon, background));\ndocuments.push(...generateIcon(design, calendarIcon, background, \"calendar/icon\"));"
+          ],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "image-export",
+      "summary": "",
+      "exports": [
+        {
+          "name": "imageName",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/image-export",
+          "signatures": ["imageName(properties: Image): string"],
+          "summary": "An image's file name: `index.png`, or `<width>x<height>.png`.",
+          "examples": ["imageName({ width: 16, height: 16, index: false }); // \"16x16.png\""],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "exportActions",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/image-export",
+          "signatures": ["exportActions(job: ImageJob): string"],
+          "summary": "The Inkscape actions that export a job's PNGs from its page.",
+          "examples": [
+            "exportActions({ folder: \"/brand/source/icon/square/black/brand\", images: [{ width: 1080, height: 1080, index: true }], favicon: [] });"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "exportImages",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/image-export",
+          "signatures": [
+            "exportImages(jobs: ImageJob[], workers: number, progress?: (done: number, total: number) => void, command?: (program: string, parameters: string[], folder?: string) => Promise<unknown>): Promise<void>"
+          ],
+          "summary": "Exports every job's PNGs from its `inkscape.svg` with the Inkscape command line, `workers` at a time (each run with\nits own application ID: parallel instances sharing one crash; a failing run is tried 3 times), then packs each\nfavicon with ImageMagick (`magick`). `progress` is told how many jobs are done.",
+          "examples": ["await exportImages(jobs, 4);"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "Image",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/image-export/type",
+          "signatures": ["interface Image"],
+          "summary": "One PNG to export: its size, and whether it is the main one (`index.png`; the others `<width>x<height>.png`).",
+          "examples": [],
+          "members": [
+            {
+              "name": "width",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "height",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "index",
+              "type": "boolean",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "ImageJob",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/image-export/type",
+          "signatures": ["interface ImageJob"],
+          "summary": "The images of one folder, exported from its `inkscape.svg`, and the sizes packed into `favicon.ico`.",
+          "examples": [],
+          "members": [
+            {
+              "name": "folder",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "images",
+              "type": "Image[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "favicon",
+              "type": "number[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "input-read",
+      "summary": "",
+      "exports": [
+        {
+          "name": "findInput",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/input-read",
+          "signatures": [
+            "findInput(design: BrandDesign, inputs: string, asset: string, palette: string): Input | undefined"
+          ],
+          "summary": "Finds and reads the input of an asset drawn in `palette`:\n`<inputs>/<asset>/<sharp corner style>/<color style>/<palette>/add/template/inkscape.svg`, drawn in any color style\nwith colors of its own. Nothing when there is none; two (two color styles) are refused.",
+          "examples": ["const icon = findInput(design, \"source/generator/input\", \"icon\", \"brand\");"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "readInput",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/input-read",
+          "signatures": ["readInput(design: BrandDesign, text: string, palette: string, style?: string): Input"],
+          "summary": "Reads an input drawing. Its colors become palette tokens: with the color style it is drawn in, `palette` first\n(a color shared by several palettes becomes the asset's own), then the other palettes in order; without one (a\nbuilt-in default), every hex color of the `index` layer becomes `palette`'s token.",
+          "examples": ["readInput(design, svgText, \"background\");"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "Input",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/input-read/type",
+          "signatures": ["interface Input"],
+          "summary": "A hand-drawn input: its size, editor settings, `index` layer style and artwork, and `template` guides.",
+          "examples": [],
+          "members": [
+            {
+              "name": "width",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "height",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "namedView",
+              "type": "XmlNode",
+              "optional": false,
+              "summary": "The editor settings, with the page and desk colors as the page palette token and the grid's as the grid's.",
+              "default": ""
+            },
+            {
+              "name": "indexStyle",
+              "type": "[string, string][]",
+              "optional": false,
+              "summary": "The `index` layer style without `display`, its colors turned into palette tokens.",
+              "default": ""
+            },
+            {
+              "name": "index",
+              "type": "XmlNode[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "template",
+              "type": "XmlNode[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "photos",
+              "type": "Map<string, string>",
+              "optional": true,
+              "summary": "A background's photos as data URLs, by color style and canvas (`black 1x1`), read from its configured files.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "label-generate",
+      "summary": "",
+      "exports": [
+        {
+          "name": "labelCodes",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/label-generate",
+          "signatures": [
+            "labelCodes(settings: LabeledSettings, text: string): [(string | undefined)[], QrErrorCorrection, number | undefined]"
+          ],
+          "summary": "The QR contents of the labels (none for a text label), their error correction, and their version: the largest any\nof them needs, so every code has the same size.",
+          "examples": [
+            "labelCodes(settings, \"contact@sharadox.com\"); // [[\"https://sharadox.com\", \"mailto:contact@sharadox.com\"], \"L\", 2]"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "writeDashes",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/label-generate",
+          "signatures": [
+            "writeDashes(from: Point, to: Point, first: End, last: End, dash: number, target: number): Point[][]"
+          ],
+          "summary": "The dashes of a straight run between its end dashes, spaced evenly: as many as fit with gaps closest to `target`.",
+          "examples": ["writeDashes([0, 0], [16, 0], \"shared\", \"shared\", 2, 2);"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "generateQrCodes",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/label-generate",
+          "signatures": [
+            "generateQrCodes(design: BrandDesign, settings: LabeledSettings, text: string, background: Input): AssetDocument[]"
+          ],
+          "summary": "The labels' QR codes as assets of their own (`<label>/<folder>/<code|box>/<corner>/<color style>/<palette>`), for\nevery labeled corner style: `code` alone at its drawing size, `box` in its box with the labels' padding, border\nand radii; and on their configured backgrounds.",
+          "examples": ["documents.push(...generateQrCodes(design, labeled, \"contact@sharadox.com\", background));"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "generateLabels",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/label-generate",
+          "signatures": [
+            "generateLabels(design: BrandDesign, settings: LabeledSettings, phrase: LabeledPhrase, textFont: TextFont, background: Input): AssetDocument[]"
+          ],
+          "summary": "A phrase with its labels: each marks an extent of the text with a dashed line ending at a chip (its text, or a QR\ncode in a box), in every labeled corner style and color style (`…/<palette>/add/<folder>/<corner>/<color\nstyle>/<label palette>`), and on its configured backgrounds.",
+          "examples": ["documents.push(...generateLabels(design, labeled, phrase, labelFont, background));"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "LabeledPhrase",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/label-generate/type",
+          "signatures": ["interface LabeledPhrase"],
+          "summary": "A phrase drawn at one text direction, font and casing, to be labeled.",
+          "examples": [],
+          "members": [
+            {
+              "name": "item",
+              "type": "string[]",
+              "optional": false,
+              "summary": "`<phrase>/[<item data>/]`.",
+              "default": ""
+            },
+            {
+              "name": "direction",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "fonts",
+              "type": "[string, string, string]",
+              "optional": false,
+              "summary": "`<typeface>/<weight>/<casing>`.",
+              "default": ""
+            },
+            {
+              "name": "label",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "text",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "layout",
+              "type": "Layout",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "index",
+              "type": "XmlNode[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "palettes",
+              "type": "string[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "line-write",
+      "summary": "",
+      "exports": [
+        {
+          "name": "specifyLines",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/line-write",
+          "signatures": [
+            "specifyLines(lines: PhraseLineText[], settings: PhraseSettings, variant: LineVariant): LineSpecification[]"
+          ],
+          "summary": "The lines of a multi-line phrase in one variant: each line's text in its casing, and its typeface, weight, palette,\nsize, letter spacing, line height and gap (its own, else the phrase's, else the variant's or the default).",
+          "examples": [
+            "specifyLines(phrase.lines!, phrase.settings, { typeface: \"serif\", weight: \"text\", casing: \"text\", palette: \"foreground\" });"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "writeLines",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/line-write",
+          "signatures": [
+            "writeLines(design: BrandDesign, lines: LineSpecification[], variant: LineVariant, font: (typeface: string, weight: string) => TextFont, label: string, align: string): DrawnLines"
+          ],
+          "summary": "A multi-line phrase's artwork and guides: each line a group (`line`) moved to its place and scaled by its size, the\nlines stacked from the first text box's top, each taking its line height (the text box centered in it) after its\ngap, and lined up at the `start`, `center` or `end`. A line in another font gets the whole font trio; a line in\nanother palette, or in one with a gradient, gets its fill (a gradient over the line's own box, its letters baked).",
+          "examples": [
+            "writeLines(design, specifyLines(phrase.lines!, phrase.settings, variant), variant, font, \"description\", \"start\");"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "LineVariant",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/line-write/type",
+          "signatures": ["interface LineVariant"],
+          "summary": "The variant of a multi-line phrase: what its lines take unless they set their own.",
+          "examples": [],
+          "members": [
+            {
+              "name": "typeface",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "weight",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "casing",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "palette",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "LineSpecification",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/line-write/type",
+          "signatures": ["interface LineSpecification"],
+          "summary": "One line, resolved: its text in its casing and everything it is drawn with.",
+          "examples": [],
+          "members": [
+            {
+              "name": "text",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "typeface",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "weight",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "palette",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "size",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "letterSpacing",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "lineHeight",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "gap",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "DrawnLines",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/line-write/type",
+          "signatures": ["interface DrawnLines"],
+          "summary": "A multi-line phrase drawn: its artwork and guides, its size and its empty outer parts.",
+          "examples": [],
+          "members": [
+            {
+              "name": "index",
+              "type": "XmlNode[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "template",
+              "type": "XmlNode[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "width",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "height",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "inset",
+              "type": "[number, number]",
+              "optional": false,
+              "summary": "The outer parts of the first and last lines' text boxes (a quarter of each, scaled).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "logotype-generate",
+      "summary": "",
+      "exports": [
+        {
+          "name": "selects",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/logotype-generate",
+          "signatures": ["selects(added: AddedPhrase, name: string, fonts: string[], palette: string): boolean"],
+          "summary": "Whether an added phrase selection keeps a drawn variant (its fonts and palette).",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "generateLogotype",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/logotype-generate",
+          "signatures": [
+            "generateLogotype(design: BrandDesign, settings: LogotypeSettings, phrases: DrawnPhrase[], icon: Input, background: Input): AssetDocument[]"
+          ],
+          "summary": "Every logotype: the icon and the logotype's phrase (at every font and casing it is drawn in, scaled by\n`phraseScale`, in `phrasePalette`), in every configured corner style, direction and color style, with the phrases\nadded to it, and on their backgrounds (by their icon's size with the `icon` placement), in its folder.",
+          "examples": ["documents.push(...generateLogotype(design, settings, drawn, icon, background));"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "DrawnPhrase",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/logotype-generate/type",
+          "signatures": ["interface DrawnPhrase"],
+          "summary": "A phrase drawn at one text direction, font and casing, for the logotype (its phrase or one added to it).",
+          "examples": [],
+          "members": [
+            {
+              "name": "settings",
+              "type": "PhraseSettings",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "item",
+              "type": "string[]",
+              "optional": false,
+              "summary": "The item data folders (`english`), if any.",
+              "default": ""
+            },
+            {
+              "name": "direction",
+              "type": "string",
+              "optional": false,
+              "summary": "The text direction.",
+              "default": ""
+            },
+            {
+              "name": "fonts",
+              "type": "[string, string, string]",
+              "optional": false,
+              "summary": "`<typeface>/<weight>/<casing>`.",
+              "default": ""
+            },
+            {
+              "name": "width",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "height",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "template",
+              "type": "XmlNode[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "index",
+              "type": "XmlNode[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "inset",
+              "type": "[number, number]",
+              "optional": true,
+              "summary": "The empty outer parts at the top and bottom (default: a text line's, a quarter of 32 each).",
+              "default": ""
+            },
+            {
+              "name": "lines",
+              "type": "(align: string, palette: string) => DrawnLines",
+              "optional": true,
+              "summary": "A multi-line phrase's lines drawn again, lined up and in a palette (the logotype lines them up toward the icon).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "number-read",
+      "summary": "",
+      "exports": [
+        {
+          "name": "readNumber",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/number-read",
+          "signatures": ["readNumber(text: string): number | undefined"],
+          "summary": "Reads a number the way the original generator (Rust's `str::parse::<f64>`) does: decimal and exponent forms,\n`inf`, `infinity` and `nan` in any case; nothing for anything else (empty text, spaces, hexadecimal).",
+          "examples": ["readNumber(\"33.75\"); // 33.75\nreadNumber(\" 1\"); // undefined"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "number-write",
+      "summary": "",
+      "exports": [
+        {
+          "name": "writeNumber",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/number-write",
+          "signatures": ["writeNumber(value: number): string"],
+          "summary": "Writes a number with full precision but without float noise: rounded exactly at 12 decimals (ties to even, as\nRust's `{:.12}` does), then without trailing zeros; negative zero is `0`.",
+          "examples": ["writeNumber(16.875); // \"16.875\"\nwriteNumber(0.1 + 0.2); // \"0.3\""],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "paint-server-add",
+      "summary": "",
+      "exports": [
+        {
+          "name": "gradientLine",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/paint-server-add",
+          "signatures": [
+            "gradientLine(gradient: GradientSettings, properties: [number, number, number, number]): [number, number, number, number]"
+          ],
+          "summary": "A gradient's line across a box (x, y, width, height): by its CSS angle, centered, long enough that the end stops\nreach the farthest corners; or its fractions of the box.",
+          "examples": ["gradientLine({ angle: 90, stops }, [0, 0, 100, 50]); // [0, 25, 100, 25]"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "addPaintServers",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/paint-server-add",
+          "signatures": ["addPaintServers(design: BrandDesign, tree: XmlNode, style: string): XmlNode"],
+          "summary": "Paints every gradient palette of a tree in a color style: each palette token (`{brand}`, or `{brand x y w h}` with\nthe box it paints) whose palette has a gradient in that style becomes `url(#<palette>-<style>[-<box>])`, and the\ngradients go in a `<defs>` (after the editor settings), their stop colors as stop tokens (`{brand#0}`), so a\nlight/dark style's colors follow the system like any other. Box tokens of flat palettes become plain tokens. A tree\nwithout gradient palettes is returned as it is.",
+          "examples": ["const painted = addPaintServers(design, document.tree, \"black\");"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "path-builder",
+      "summary": "",
+      "exports": [
+        {
+          "name": "PathBuilder",
+          "kind": "class",
+          "import": "@sharadox/brand-generator-web-library/path-builder",
+          "signatures": ["class PathBuilder"],
+          "summary": "Builds a path in f32 exactly like tiny-skia-path 0.12's `PathBuilder` (with usvg 0.51's `arc_to` extension): the\nsame verbs, the same points, the same implicit move after a close.",
+          "examples": [
+            "const builder = new PathBuilder();\nbuilder.moveTo(0, 0);\nbuilder.lineTo(10, 0);\nbuilder.close();\nbuilder.finish(); // { verbs: [\"move\", \"line\", \"close\"], points: [0, 0, 10, 0] }"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PathVerb",
+          "kind": "type",
+          "import": "@sharadox/brand-generator-web-library/path-builder/type",
+          "signatures": ["type PathVerb = \"move\" | \"line\" | \"quadratic\" | \"cubic\" | \"close\""],
+          "summary": "A path segment kind, as tiny-skia stores it.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PathData",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/path-builder/type",
+          "signatures": ["interface PathData"],
+          "summary": "A path as tiny-skia stores it: its verbs, and its points as x, y pairs in f32.",
+          "examples": [],
+          "members": [
+            {
+              "name": "verbs",
+              "type": "PathVerb[]",
+              "optional": false,
+              "summary": "The segments, in order.",
+              "default": ""
+            },
+            {
+              "name": "points",
+              "type": "number[]",
+              "optional": false,
+              "summary": "The points the verbs take (move and line one, quadratic two, cubic three, close none), as x, y pairs.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "path-round",
+      "summary": "",
+      "exports": [
+        {
+          "name": "roundPath",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/path-round",
+          "signatures": ["roundPath(d: string, radius: number): string"],
+          "summary": "Rounds every external corner (its inside filled, even-odd) of a path of `M`, `L`, `A` (circular) and `Z` subpaths\nby `radius`: each becomes an arc tangent to both edges; internal corners and joints next to arcs stay as they are.\nWhen the arcs at both ends of an edge don't fit on it, both radii shrink by the same factor so they meet exactly.",
+          "examples": ["roundPath(\"M 0 0 L 4 0 L 4 4 L 0 4 Z\", 2); // a 4×4 square rounded into a circle"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "pdf-number-write",
+      "summary": "",
+      "exports": [
+        {
+          "name": "writePdfNumber",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/pdf-number-write",
+          "signatures": ["writePdfNumber(value: number): string"],
+          "summary": "Writes an f32 number the way pdf-writer 0.15 writes a PDF real: as an integer when it is one (Rust's saturating\n`as i32` cast), otherwise as ryu's shortest decimal that reads back as the same f32, and through Rust's `Display`\nfor the extreme values ryu does not take.",
+          "examples": [
+            "writePdfNumber(Math.fround(72 / Math.fround(25.4))); // \"2.8346457\"\nwritePdfNumber(89); // \"89\""
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "DecimalDigits",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/pdf-number-write/type",
+          "signatures": ["interface DecimalDigits"],
+          "summary": "A positive decimal number as its significant digits and a power of ten: `digits × 10^exponent`.",
+          "examples": [],
+          "members": [
+            {
+              "name": "digits",
+              "type": "string",
+              "optional": false,
+              "summary": "The significant digits, without leading or trailing zeros.",
+              "default": ""
+            },
+            {
+              "name": "exponent",
+              "type": "number",
+              "optional": false,
+              "summary": "The power of ten the digits are multiplied by.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "pdf-string-write",
+      "summary": "",
+      "exports": [
+        {
+          "name": "writePdfString",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/pdf-string-write",
+          "signatures": ["writePdfString(bytes: readonly number[]): string"],
+          "summary": "Writes a byte string the way pdf-writer 0.15 writes a `Str`: a literal string when every byte is ASCII\n(parentheses escaped unless they are balanced, backslashes and control characters escaped), otherwise in\nhexadecimal.",
+          "examples": ["writePdfString([0x41, 0x28, 0x29]); // \"(A())\"\nwritePdfString([0xc5, 0x01]); // \"<C501>\""],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "writePdfTextString",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/pdf-string-write",
+          "signatures": ["writePdfTextString(text: string): string"],
+          "summary": "Writes a text string the way pdf-writer 0.15 writes a `TextStr`: a literal string when it is printable ASCII,\notherwise UTF-16BE with a byte order mark, in hexadecimal.",
+          "examples": [
+            "writePdfTextString(\"business-card\"); // \"(business-card)\"\nwritePdfTextString(\"cartão\"); // \"<FEFF006300610072007400E3006F>\""
+          ],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "pdf-write",
+      "summary": "",
+      "exports": [
+        {
+          "name": "writePdf",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/pdf-write",
+          "signatures": ["writePdf(svg: string | string[], options: PdfWriteOptions): Uint8Array"],
+          "summary": "Writes the print PDF of an SVG drawn on a print canvas, byte for byte as the Rust brand generator does\n(`print::pdf`, with usvg 0.51 and pdf-writer 0.15): PDF/X-1a:2001, the page the canvas in millimeters with its\nbleed (`MediaBox` = `BleedBox`, `TrimBox` the cut line), every color the CMYK color of its palette, the output\nintent naming the registered characterization, fixed dates, and a file ID made from the content (FNV-1a, twice).\nBeyond the Rust generator: linear gradients become axial shadings (each stop in its print color), images are drawn\nfrom their print version (a CMYK JPEG), and several SVGs make a page each (a two-sided card), sharing them.",
+          "examples": [
+            "const pdf = writePdf(svg, {\n  canvas: { name: \"business-card\", width: 89, height: 59, bleed: 2 },\n  colors: [\n    { rgb: [0, 0, 0], cmyk: [72, 62, 52, 100] },\n    { rgb: [255, 255, 255], cmyk: [0, 0, 0, 0] },\n  ],\n  print: {\n    outputConditionIdentifier: \"FOGRA39\",\n    outputCondition: \"Coated FOGRA39 (ISO 12647-2:2004)\",\n    registryName: \"http://www.color.org\",\n    date: [2026, 12, 10],\n  },\n  producer: \"sharadox-brand-generator\",\n});"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PdfCanvas",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/pdf-write/type",
+          "signatures": ["interface PdfCanvas"],
+          "summary": "The print canvas a PDF is drawn on.",
+          "examples": [],
+          "members": [
+            {
+              "name": "name",
+              "type": "string",
+              "optional": false,
+              "summary": "The canvas's name, the PDF's title (`business-card`).",
+              "default": ""
+            },
+            {
+              "name": "width",
+              "type": "number",
+              "optional": false,
+              "summary": "The width in millimeters, bleed included.",
+              "default": ""
+            },
+            {
+              "name": "height",
+              "type": "number",
+              "optional": false,
+              "summary": "The height in millimeters, bleed included.",
+              "default": ""
+            },
+            {
+              "name": "bleed",
+              "type": "number",
+              "optional": false,
+              "summary": "The bleed on every side, in millimeters (inside the size).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PdfColor",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/pdf-write/type",
+          "signatures": ["interface PdfColor"],
+          "summary": "A palette's screen color and its print color.",
+          "examples": [],
+          "members": [
+            {
+              "name": "rgb",
+              "type": "readonly [number, number, number]",
+              "optional": false,
+              "summary": "The red, green and blue channels, from 0 to 255.",
+              "default": ""
+            },
+            {
+              "name": "cmyk",
+              "type": "readonly [number, number, number, number]",
+              "optional": false,
+              "summary": "The cyan, magenta, yellow and black inks, in percentages (0 to 100).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PdfPrintSettings",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/pdf-write/type",
+          "signatures": ["interface PdfPrintSettings"],
+          "summary": "The PDF/X output intent and the fixed date of every PDF.",
+          "examples": [],
+          "members": [
+            {
+              "name": "outputConditionIdentifier",
+              "type": "string",
+              "optional": false,
+              "summary": "The registered characterization (`FOGRA39`).",
+              "default": ""
+            },
+            {
+              "name": "outputCondition",
+              "type": "string",
+              "optional": false,
+              "summary": "Its description (`Coated FOGRA39 (ISO 12647-2:2004)`).",
+              "default": ""
+            },
+            {
+              "name": "registryName",
+              "type": "string",
+              "optional": false,
+              "summary": "The registry it is in (`http://www.color.org`).",
+              "default": ""
+            },
+            {
+              "name": "date",
+              "type": "readonly [number, number, number]",
+              "optional": false,
+              "summary": "The creation and modification date: year, month, day (midnight UTC).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PdfWriteOptions",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/pdf-write/type",
+          "signatures": ["interface PdfWriteOptions"],
+          "summary": "What a print PDF is written with.",
+          "examples": [],
+          "members": [
+            {
+              "name": "canvas",
+              "type": "PdfCanvas",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "colors",
+              "type": "readonly PdfColor[]",
+              "optional": false,
+              "summary": "The color style's colors, one per palette in palette order (background, foreground, brand, middleground), then\nits gradients' stop colors: every SVG color must be one of them, and colors with the same RGB color must have the\nsame CMYK color.",
+              "default": ""
+            },
+            {
+              "name": "print",
+              "type": "PdfPrintSettings",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "producer",
+              "type": "string",
+              "optional": false,
+              "summary": "The PDF's `Producer` (`sharadox-brand-generator`).",
+              "default": ""
+            },
+            {
+              "name": "images",
+              "type": "Record<string, Uint8Array<ArrayBufferLike>>",
+              "optional": true,
+              "summary": "Each image's print version (a CMYK JPEG), by the address the SVG gives it (its screen version's data URL).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "phrase-read",
+      "summary": "",
+      "exports": [
+        {
+          "name": "readPhrases",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/phrase-read",
+          "signatures": [
+            "readPhrases(configuration: Configuration, inputs: string, missing?: (name: string) => void): Phrase[]"
+          ],
+          "summary": "Every configured phrase that has an input: `<inputs>/<name>/index.txt`, or one per item data folder,\n`<inputs>/<name>/<item data>/index.txt` (one per language), sorted. A product's phrase is named after the product\nfirst (`design/name`). A phrase without input is not generated (`missing` is told its name). A multi-line phrase\n(`lines`) takes one input line per line, or another phrase's lines (the same item folder, or its one value), each\nwith its style; one made only of others' lines has the item folders they have.",
+          "examples": [
+            "readPhrases(configuration, \"source/generator/input\"); // [{ folder: [\"name\"], value: \"Sharadox\", … }, …]"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "Phrase",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/phrase-read/type",
+          "signatures": ["interface Phrase"],
+          "summary": "A phrase read from its input: its item folders (`name`, `description/english`), its text and settings.",
+          "examples": [],
+          "members": [
+            {
+              "name": "folder",
+              "type": "string[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "value",
+              "type": "string",
+              "optional": false,
+              "summary": "The text as written in the input: title case, no full stop (a multi-line phrase's lines joined by newlines).",
+              "default": ""
+            },
+            {
+              "name": "settings",
+              "type": "PhraseSettings",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "lines",
+              "type": "PhraseLineText[]",
+              "optional": true,
+              "summary": "A multi-line phrase's lines, each with its style (other phrases' lines resolved).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "PhraseLineText",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/phrase-read/type",
+          "signatures": ["interface PhraseLineText"],
+          "summary": "One line of a multi-line phrase: its text and its style (without `phrase`).",
+          "examples": [],
+          "members": [
+            {
+              "name": "text",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "style",
+              "type": "Omit<PhraseLine, \"phrase\">",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "production-convert",
+      "summary": "",
+      "exports": [
+        {
+          "name": "convertProduction",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/production-convert",
+          "signatures": ["convertProduction(design: BrandDesign, tree: XmlNode, style: string): XmlNode"],
+          "summary": "Turns an `inkscape.svg` tree (with palette tokens) into the production `index.svg` tree: no editor settings or\nInkscape attributes; guides as lines; text as its outlines; hidden elements dropped; styles as presentation\nattributes with `rgb()` colors and `calc()` evaluated; a group kept only when it selects a part of the asset. A\nlight/dark color style puts its colors in a `<style>` (light by default, dark under `prefers-color-scheme`).",
+          "examples": ["writeXml(convertProduction(design, document.tree, \"black\"));"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "qr-code-block-layout",
+      "summary": "",
+      "exports": [
+        {
+          "name": "getQrCodeBlockLayout",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/qr-code-block-layout",
+          "signatures": ["getQrCodeBlockLayout(version: number, level: QrErrorCorrection): QrCodeBlockLayout"],
+          "summary": "Gives how a QR code version (1 to 40) and error correction level split their codewords into blocks, from the tables\nof the Rust crate `qrcode` 0.15.0 (ISO/IEC 18004 table 9).",
+          "examples": [
+            "getQrCodeBlockLayout(5, \"Q\");\n// { groups: [{ size: 15, count: 2 }, { size: 16, count: 2 }], errorCorrectionBytes: 18, dataBytes: 62 }"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "QrCodeBlockGroup",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/qr-code-block-layout/type",
+          "signatures": ["interface QrCodeBlockGroup"],
+          "summary": "Blocks of the same data size, the data codewords split among them.",
+          "examples": [],
+          "members": [
+            {
+              "name": "size",
+              "type": "number",
+              "optional": false,
+              "summary": "The data codewords in each block.",
+              "default": ""
+            },
+            {
+              "name": "count",
+              "type": "number",
+              "optional": false,
+              "summary": "The number of blocks.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "QrCodeBlockLayout",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/qr-code-block-layout/type",
+          "signatures": ["interface QrCodeBlockLayout"],
+          "summary": "How a QR code version and error correction level split their codewords into blocks.",
+          "examples": [],
+          "members": [
+            {
+              "name": "groups",
+              "type": "QrCodeBlockGroup[]",
+              "optional": false,
+              "summary": "One or two groups, the second with blocks one codeword larger.",
+              "default": ""
+            },
+            {
+              "name": "errorCorrectionBytes",
+              "type": "number",
+              "optional": false,
+              "summary": "The error correction codewords added to each block.",
+              "default": ""
+            },
+            {
+              "name": "dataBytes",
+              "type": "number",
+              "optional": false,
+              "summary": "The data codewords in all, the content's capacity in bytes.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "qr-code-data-encode",
+      "summary": "",
+      "exports": [
+        {
+          "name": "encodeQrCodeData",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/qr-code-data-encode",
+          "signatures": ["encodeQrCodeData(data: Uint8Array, level: QrErrorCorrection, version?: number): QrCodeData"],
+          "summary": "Encodes a QR code's content (its bytes) as data codewords, exactly as the Rust crate `qrcode` 0.15.0 does: the same\nsegments and modes, the same terminator and padding. Without a version, it takes the smallest that fits\n(`QrCode::with_error_correction_level`); with one, it fills that version (`QrCode::with_version`).",
+          "examples": [
+            "encodeQrCodeData(new TextEncoder().encode(\"HELLO WORLD\"), \"Q\");\n// { version: 1, codewords: [32, 91, 11, 120, 209, 114, 220, 77, 67, 64, 236, 17, 236] }"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "QrCodeData",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/qr-code-data-encode/type",
+          "signatures": ["interface QrCodeData"],
+          "summary": "A QR code's content as data codewords, terminated and padded to its version's capacity.",
+          "examples": [],
+          "members": [
+            {
+              "name": "version",
+              "type": "number",
+              "optional": false,
+              "summary": "The version the codewords fill, 1 to 40.",
+              "default": ""
+            },
+            {
+              "name": "codewords",
+              "type": "number[]",
+              "optional": false,
+              "summary": "The data codewords (bytes), before error correction.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "QrCodeMode",
+          "kind": "type",
+          "import": "@sharadox/brand-generator-web-library/qr-code-data-encode/type",
+          "signatures": ["type QrCodeMode = \"numeric\" | \"alphanumeric\" | \"byte\" | \"kanji\""],
+          "summary": "An encoding mode of a run of content bytes.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "QrCodeSegment",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/qr-code-data-encode/type",
+          "signatures": ["interface QrCodeSegment"],
+          "summary": "A run of content bytes encoded in one mode, from `begin` to `end` (excluded).",
+          "examples": [],
+          "members": [
+            {
+              "name": "mode",
+              "type": "QrCodeMode",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "begin",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "end",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "qr-code-encode",
+      "summary": "",
+      "exports": [
+        {
+          "name": "encodeQrCode",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/qr-code-encode",
+          "signatures": ["encodeQrCode(content: string, level: QrErrorCorrection, version?: number): QrCode"],
+          "summary": "Encodes text (as UTF-8) in a normal QR code, module for module as the Rust crate `qrcode` 0.15.0 does: the same\nsegments and modes, error correction, mask and format and version information. Without a version, it takes the\nsmallest that fits, like `QrCode::with_error_correction_level(content, level)`; with one, it uses it, like\n`QrCode::with_version(content, Version::Normal(version), level)`.",
+          "examples": [
+            "const { version } = encodeQrCode(\"https://sharadox.com\", \"L\"); // 2\nconst { width, dark } = encodeQrCode(\"mailto:contact@sharadox.com\", \"L\", version);\ndark[row * width + column]; // true when that module is dark"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "QrErrorCorrection",
+          "kind": "type",
+          "import": "@sharadox/brand-generator-web-library/qr-code-encode/type",
+          "signatures": ["type QrErrorCorrection = \"L\" | \"M\" | \"Q\" | \"H\""],
+          "summary": "A QR code's error correction level: about 7% (L), 15% (M), 25% (Q) or 30% (H) of it may be lost.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "QrCode",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/qr-code-encode/type",
+          "signatures": ["interface QrCode"],
+          "summary": "A QR code (normal, not Micro), as the Rust crate `qrcode` 0.15.0 draws it.",
+          "examples": [],
+          "members": [
+            {
+              "name": "version",
+              "type": "number",
+              "optional": false,
+              "summary": "The version, 1 to 40.",
+              "default": ""
+            },
+            {
+              "name": "width",
+              "type": "number",
+              "optional": false,
+              "summary": "The number of modules on each side (`version * 4 + 17`), without the quiet zone.",
+              "default": ""
+            },
+            {
+              "name": "dark",
+              "type": "boolean[]",
+              "optional": false,
+              "summary": "Each module, row by row from the top left: `true` when dark.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "qr-code-error-correction-add",
+      "summary": "",
+      "exports": [
+        {
+          "name": "addQrCodeErrorCorrection",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/qr-code-error-correction-add",
+          "signatures": [
+            "addQrCodeErrorCorrection(codewords: number[], version: number, level: QrErrorCorrection): QrCodeCodewords"
+          ],
+          "summary": "Splits a QR code's data codewords into its version's blocks, adds each block's Reed-Solomon error correction, and\ninterleaves both as the Rust crate `qrcode` 0.15.0 does (`construct_codewords`).",
+          "examples": [
+            "addQrCodeErrorCorrection([32, 91, 11, 120, 209, 114, 220, 77, 67, 64, 236, 17, 236], 1, \"Q\").errorCorrection;\n// [168, 72, 22, 82, 217, 54, 156, 0, 46, 15, 180, 122, 16]"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "QrCodeCodewords",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/qr-code-error-correction-add/type",
+          "signatures": ["interface QrCodeCodewords"],
+          "summary": "A QR code's codewords in the order they are drawn: the blocks' data interleaved, then their error correction.",
+          "examples": [],
+          "members": [
+            {
+              "name": "data",
+              "type": "number[]",
+              "optional": false,
+              "summary": "The data codewords, interleaved across the blocks.",
+              "default": ""
+            },
+            {
+              "name": "errorCorrection",
+              "type": "number[]",
+              "optional": false,
+              "summary": "The Reed-Solomon error correction codewords, interleaved across the blocks.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "qr-code-matrix-draw",
+      "summary": "",
+      "exports": [
+        {
+          "name": "drawQrCodeMatrix",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/qr-code-matrix-draw",
+          "signatures": [
+            "drawQrCodeMatrix(version: number, level: QrErrorCorrection, data: number[], errorCorrection: number[]): boolean[]"
+          ],
+          "summary": "Draws a normal QR code (version 1 to 40) from its interleaved data and error correction codewords exactly as the Rust\ncrate `qrcode` 0.15.0 does: function patterns, data placement, then the mask with the lowest penalty by the crate's\nown scoring (the first one on a tie), with its format information.",
+          "examples": [
+            "const { data, errorCorrection } = addQrCodeErrorCorrection(encodeQrCodeData(bytes, \"M\").codewords, version, \"M\");\nconst dark = drawQrCodeMatrix(version, \"M\", data, errorCorrection);"
+          ],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "qr-code-trace",
+      "summary": "",
+      "exports": [
+        {
+          "name": "traceModules",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/qr-code-trace",
+          "signatures": ["traceModules(dark: boolean[], size: number): Point[][]"],
+          "summary": "The outlines of the dark modules of a `size`×`size` grid (row by row), in module units: closed polygons without\nrepeated or collinear points, outer edges clockwise (y down) and holes the other way, so even-odd fills them right.\nModules touching only at a corner stay apart.",
+          "examples": [
+            "traceModules([true, false, false, true], 2); // [[[0, 0], [1, 0], [1, 1], [0, 1]], [[1, 1], [2, 1], [2, 2], [1, 2]]]"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "traceQrCode",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/qr-code-trace",
+          "signatures": [
+            "traceQrCode(content: string, version: number, level: QrErrorCorrection, side: number, origin: Point): { outlines: Point[][]; module: number }"
+          ],
+          "summary": "The outlines of a QR code drawn `side` wide with its top left corner at `origin`, and its module size.",
+          "examples": ["const { outlines, module } = traceQrCode(\"https://sharadox.com\", 2, \"L\", 32, [0, 0]);"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "writeCodePath",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/qr-code-trace",
+          "signatures": ["writeCodePath(outlines: Point[][], dx: number, dy: number, radius: number): string"],
+          "summary": "The path of traced outlines moved by (`dx`, `dy`), their outer corners rounded by `radius`.",
+          "examples": ["writeCodePath(outlines, 0, 0, 0.25 * module);"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "style-property",
+      "summary": "",
+      "exports": [
+        {
+          "name": "writeStyle",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/style-property",
+          "signatures": ["writeStyle(properties: readonly (readonly [string, string])[]): string"],
+          "summary": "Joins style properties in the given order.",
+          "examples": [
+            "writeStyle([[\"fill\", \"none\"], [\"stroke\", \"#00ffff\"]]); // \"fill: none; stroke: #00ffff\""
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "parseStyle",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/style-property",
+          "signatures": ["parseStyle(value: string): [string, string][]"],
+          "summary": "Splits a style attribute back into its properties (trimmed; parts without a colon are skipped).",
+          "examples": [
+            "parseStyle(\"fill: none; stroke-width: 0\"); // [[\"fill\", \"none\"], [\"stroke-width\", \"0\"]]"
+          ],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "svg-arc-convert",
+      "summary": "",
+      "exports": [
+        {
+          "name": "convertSvgArc",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/svg-arc-convert",
+          "signatures": ["convertSvgArc(arc: SvgArc): CubicCurve[] | undefined"],
+          "summary": "Converts an SVG elliptical arc into cubic Bézier curves exactly like kurbo 0.13 (`Arc::from_svg_arc`, then\n`to_cubic_beziers(0.1, …)`), in f64, with correctly rounded sines, cosines, tangents and arc tangents (as glibc\ngives them to Rust; V8's differ in the last bit). The subdivision count's `powf` stays V8's: it only decides a\nrounded-up count, and is replaced by the minimum for radii below 367.",
+          "examples": [
+            "convertSvgArc({ fromX: 1, fromY: 0, toX: 0, toY: 1, radiusX: 1, radiusY: 1, xRotation: 0, largeArc: false, sweep: true });\n// one curve: [{ x1: 1, y1: 0.5522847…, x2: 0.5522847…, y2: 1, x: 0…, y: 1 }]"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "SvgArc",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/svg-arc-convert/type",
+          "signatures": ["interface SvgArc"],
+          "summary": "An SVG elliptical arc (the `A` path command), in f64.",
+          "examples": [],
+          "members": [
+            {
+              "name": "fromX",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "fromY",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "toX",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "toY",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "radiusX",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "radiusY",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "xRotation",
+              "type": "number",
+              "optional": false,
+              "summary": "The ellipse's rotation, in radians.",
+              "default": ""
+            },
+            {
+              "name": "largeArc",
+              "type": "boolean",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "sweep",
+              "type": "boolean",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "CubicCurve",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/svg-arc-convert/type",
+          "signatures": ["interface CubicCurve"],
+          "summary": "A cubic Bézier curve from the current point: its two control points and its end point.",
+          "examples": [],
+          "members": [
+            {
+              "name": "x1",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "y1",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "x2",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "y2",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "x",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "y",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "svg-color-read",
+      "summary": "",
+      "exports": [
+        {
+          "name": "readSvgColor",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/svg-color-read",
+          "signatures": ["readSvgColor(text: string): SvgColor | undefined"],
+          "summary": "Reads a color the way svgtypes 0.16's `Color::from_str` does: `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()` and\n`rgba()` (numbers, or percentages), and the CSS named colors.",
+          "examples": [
+            "readSvgColor(\"rgb(161 161 161)\"); // [161, 161, 161, 255]\nreadSvgColor(\"#000\"); // [0, 0, 0, 255]"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "SvgColor",
+          "kind": "type",
+          "import": "@sharadox/brand-generator-web-library/svg-color-read/type",
+          "signatures": ["type SvgColor = [number, number, number, number]"],
+          "summary": "A color's red, green, blue and alpha channels, from 0 to 255.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "svg-format",
+      "summary": "",
+      "exports": [
+        {
+          "name": "formatFiles",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/svg-format",
+          "signatures": [
+            "formatFiles(repository: string, patterns: string[], prettier?: string, command?: (program: string, parameters: string[], folder: string) => Promise<unknown>): Promise<void>"
+          ],
+          "summary": "Formats files (paths or patterns relative to the brand repository) with the brand repository's own Prettier and\nconfiguration (`node_modules/prettier`, `prettier.config.mjs`), so the output passes its `format:check`; `prettier`\npoints at another Prettier command-line file. Long lists are formatted in batches.",
+          "examples": [
+            "await formatFiles(\"/home/ubuntu/source/sharadox-brand-web-library\", [\"source/icon/**/*.svg\"]);"
+          ],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "svg-path-convert",
+      "summary": "",
+      "exports": [
+        {
+          "name": "convertSvgPath",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/svg-path-convert",
+          "signatures": ["convertSvgPath(data: string): PathData | undefined"],
+          "summary": "Converts SVG path data (a `d` attribute) into a path exactly like usvg 0.51 (svgtypes 0.16's\n`SimplifyingPathParser` in f64: absolute coordinates, arcs as kurbo curves, smooth curves and horizontal and\nvertical lines resolved; then tiny-skia's `PathBuilder` in f32). Parsing stops at the first error, keeping what came\nbefore it.",
+          "examples": [
+            "convertSvgPath(\"M 0 0 L 10 0 Z\"); // { verbs: [\"move\", \"line\", \"close\"], points: [0, 0, 10, 0] }"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "PathSegment",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/svg-path-convert/type",
+          "signatures": ["interface PathSegment"],
+          "summary": "A path data segment as written: its command (lowercase), whether it is absolute, and its numbers.",
+          "examples": [],
+          "members": [
+            {
+              "name": "command",
+              "type": "string",
+              "optional": false,
+              "summary": "`m`, `l`, `h`, `v`, `c`, `s`, `q`, `t`, `a` or `z`.",
+              "default": ""
+            },
+            {
+              "name": "absolute",
+              "type": "boolean",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "values",
+              "type": "number[]",
+              "optional": false,
+              "summary": "The numbers, in order (an arc's flags as 0 or 1).",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "SimpleSegment",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/svg-path-convert/type",
+          "signatures": ["interface SimpleSegment"],
+          "summary": "A simplified, absolute segment: a move, a line, a quadratic or cubic curve, or a close, with its points in f64.",
+          "examples": [],
+          "members": [
+            {
+              "name": "kind",
+              "type": "\"move\" | \"line\" | \"quadratic\" | \"cubic\" | \"close\"",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "values",
+              "type": "number[]",
+              "optional": false,
+              "summary": "The points, as x, y pairs.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "svg-read",
+      "summary": "",
+      "exports": [
+        {
+          "name": "readSvg",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/svg-read",
+          "signatures": ["readSvg(text: string): SvgElement"],
+          "summary": "Reads an SVG document into its element tree, the way usvg 0.51 (through roxmltree) sees it: elements and their\nunprefixed attributes (entities decoded, white space characters in values turned into spaces); text, comments and\nprocessing instructions are dropped. Prefixed elements keep their prefix in their name, so usvg's converters ignore\nthem; prefixed attributes (`xmlns:…`, `xlink:…`) are dropped.",
+          "examples": [
+            "readSvg('<svg xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"1\" height=\"1\" /></svg>').children[0]?.name; // \"rect\""
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "SvgElement",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/svg-read/type",
+          "signatures": ["interface SvgElement"],
+          "summary": "An SVG element: its name, its unprefixed attributes, its child elements, and its parent element.",
+          "examples": [],
+          "members": [
+            {
+              "name": "name",
+              "type": "string",
+              "optional": false,
+              "summary": "The tag name, with its prefix when it has one (`rect`, `svg:rect`).",
+              "default": ""
+            },
+            {
+              "name": "attributes",
+              "type": "Map<string, string>",
+              "optional": false,
+              "summary": "The unprefixed attributes, by name, values decoded.",
+              "default": ""
+            },
+            {
+              "name": "children",
+              "type": "SvgElement[]",
+              "optional": false,
+              "summary": "The child elements, in order.",
+              "default": ""
+            },
+            {
+              "name": "parent",
+              "type": "SvgElement",
+              "optional": true,
+              "summary": "The parent element; none for the root.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "svg-shape-read",
+      "summary": "",
+      "exports": [
+        {
+          "name": "readSvgShapes",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/svg-shape-read",
+          "signatures": ["readSvgShapes(svg: string): (Shape | ShapeImage)[]"],
+          "summary": "Reads the visible paths of an SVG exactly like usvg 0.51 resolves them (tiny-skia paths in f32, absolute transforms\ncomposed in f32, fills and strokes with their inherited presentation attributes), in drawing order. Elements usvg\ndrops are dropped the same way: `display=\"none\"`, invalid transforms, shapes of no size, paths with neither a fill\nnor a stroke, hidden ones.\n\nSupported: the root `svg` (with `viewBox`, `width`, `height`, `preserveAspectRatio`), `g`, `rect` (rounded too),\n`circle`, `ellipse`, `line`, `path` and `image` (with an `href`); plain colors and linear gradients in user space;\nlengths without a unit or in pixels.",
+          "examples": [
+            "readSvgShapes('<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 2 2\"><rect width=\"2\" height=\"2\" /></svg>');\n// [{ path: { verbs: [\"move\", \"line\", \"line\", \"line\", \"close\"], … }, transform: IDENTITY, fill: { rgb: [0, 0, 0], … } }]"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "ShapeGradientStop",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/svg-shape-read/type",
+          "signatures": ["interface ShapeGradientStop"],
+          "summary": "A gradient stop: its offset (0 to 1, never below the one before), color and opacity.",
+          "examples": [],
+          "members": [
+            {
+              "name": "offset",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "rgb",
+              "type": "[number, number, number]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "opacity",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "ShapeGradient",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/svg-shape-read/type",
+          "signatures": ["interface ShapeGradient"],
+          "summary": "A linear gradient in the shape's own coordinates: its line (x1, y1, x2, y2), padded beyond, and its stops.",
+          "examples": [],
+          "members": [
+            {
+              "name": "line",
+              "type": "[number, number, number, number]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "stops",
+              "type": "ShapeGradientStop[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "ShapePaint",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/svg-shape-read/type",
+          "signatures": ["interface ShapePaint"],
+          "summary": "A plain color paint and its opacity (f32, from 0 to 1); a gradient paint has its first stop's color too.",
+          "examples": [],
+          "members": [
+            {
+              "name": "rgb",
+              "type": "[number, number, number]",
+              "optional": false,
+              "summary": "The red, green and blue channels, from 0 to 255.",
+              "default": ""
+            },
+            {
+              "name": "opacity",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "gradient",
+              "type": "ShapeGradient",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "ShapeFill",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/svg-shape-read/type",
+          "signatures": ["interface ShapeFill extends ShapePaint"],
+          "summary": "How a shape is filled.",
+          "examples": [],
+          "members": [
+            {
+              "name": "rule",
+              "type": "\"nonzero\" | \"evenodd\"",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "ShapeStroke",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/svg-shape-read/type",
+          "signatures": ["interface ShapeStroke extends ShapePaint"],
+          "summary": "How a shape is stroked (lengths in f32).",
+          "examples": [],
+          "members": [
+            {
+              "name": "width",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "lineCap",
+              "type": "\"butt\" | \"round\" | \"square\"",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "lineJoin",
+              "type": "\"round\" | \"miter\" | \"miter-clip\" | \"bevel\"",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "miterLimit",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "dashArray",
+              "type": "number[]",
+              "optional": true,
+              "summary": "The dash lengths (an even count), when the stroke is dashed.",
+              "default": ""
+            },
+            {
+              "name": "dashOffset",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "Shape",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/svg-shape-read/type",
+          "signatures": ["interface Shape"],
+          "summary": "A visible path of an SVG, as usvg 0.51 resolves it.",
+          "examples": [],
+          "members": [
+            {
+              "name": "path",
+              "type": "PathData",
+              "optional": false,
+              "summary": "The path, in its own coordinates.",
+              "default": ""
+            },
+            {
+              "name": "transform",
+              "type": "Transform",
+              "optional": false,
+              "summary": "From the path's coordinates to the SVG's viewport (f32).",
+              "default": ""
+            },
+            {
+              "name": "fill",
+              "type": "ShapeFill",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "stroke",
+              "type": "ShapeStroke",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "ShapeImage",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/svg-shape-read/type",
+          "signatures": ["interface ShapeImage"],
+          "summary": "A raster image of an SVG: its address, its box, and how it fits the box (`preserveAspectRatio`).",
+          "examples": [],
+          "members": [
+            {
+              "name": "transform",
+              "type": "Transform",
+              "optional": false,
+              "summary": "From the image's coordinates to the SVG's viewport (f32).",
+              "default": ""
+            },
+            {
+              "name": "image",
+              "type": "{ href: string; x: number; y: number; width: number; height: number; align: string; slice: boolean }",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "text-font",
+      "summary": "",
+      "exports": [
+        {
+          "name": "FONT_SIZE",
+          "kind": "constant",
+          "import": "@sharadox/brand-generator-web-library/text-font",
+          "signatures": ["FONT_SIZE: 22"],
+          "summary": "Text size, baseline and line box height, in user units.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "BASELINE",
+          "kind": "constant",
+          "import": "@sharadox/brand-generator-web-library/text-font",
+          "signatures": ["BASELINE: 24"],
+          "summary": "",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "LINE_HEIGHT",
+          "kind": "constant",
+          "import": "@sharadox/brand-generator-web-library/text-font",
+          "signatures": ["LINE_HEIGHT: 32"],
+          "summary": "",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "LINE_INSET",
+          "kind": "constant",
+          "import": "@sharadox/brand-generator-web-library/text-font",
+          "signatures": ["LINE_INSET: number"],
+          "summary": "A text line is 4 parts of 8: the top and bottom ones are (nearly) always empty, so vertical spacing is measured to\nthe middle ones.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "TextFont",
+          "kind": "class",
+          "import": "@sharadox/brand-generator-web-library/text-font",
+          "signatures": ["class TextFont"],
+          "summary": "A font file, shaped with HarfBuzz (the font's kerning and default features, ligatures off) and outlined from its\nown glyph data, at the brand's text size.",
+          "examples": [
+            "const font = new TextFont(\"/usr/share/fonts/OTF/Geist-SemiBold.otf\");\nfont.layout(\"Sharadox\").width; // 126.614"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "inkExtent",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/text-font",
+          "signatures": ["inkExtent(contours: Segment[][]): [number, number] | undefined"],
+          "summary": "The exact horizontal ink extent: segment ends and curve extrema.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "extrema",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/text-font",
+          "signatures": ["extrema(values: number[]): number[]"],
+          "summary": "Parameters in (0, 1) where a quadratic or cubic Bézier coordinate has a local extremum.",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "Glyph",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/text-font/type",
+          "signatures": ["interface Glyph"],
+          "summary": "One glyph of a laid-out text.",
+          "examples": [],
+          "members": [
+            {
+              "name": "character",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "path",
+              "type": "string",
+              "optional": false,
+              "summary": "The outline as an SVG path, moved so its ink starts at x = 0, with the baseline at y = 24.",
+              "default": ""
+            },
+            {
+              "name": "bearing",
+              "type": "number",
+              "optional": false,
+              "summary": "The left side bearing: how far the ink starts after the pen position.",
+              "default": ""
+            },
+            {
+              "name": "inkWidth",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "position",
+              "type": "number",
+              "optional": false,
+              "summary": "Where the ink starts, from the ink start of the whole text.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "Layout",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/text-font/type",
+          "signatures": ["interface Layout"],
+          "summary": "A shaped text: its glyphs with ink (spaces have none) and the width from the first ink to the last.",
+          "examples": [],
+          "members": [
+            {
+              "name": "glyphs",
+              "type": "Glyph[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "width",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "text-generate",
+      "summary": "",
+      "exports": [
+        {
+          "name": "TextOutput",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/text-generate",
+          "signatures": ["interface TextOutput"],
+          "summary": "The documents of the text assets, and the folders (under `source/`) they own.",
+          "examples": [],
+          "members": [
+            {
+              "name": "documents",
+              "type": "AssetDocument[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "folders",
+              "type": "string[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "generateText",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/text-generate",
+          "signatures": [
+            "generateText(design: BrandDesign, phrases: Phrase[], icon: Input | undefined, background: Input, font: (typeface: string, weight: string) => TextFont): TextOutput"
+          ],
+          "summary": "Every text asset: the phrases in each configured direction, typeface, weight, casing, color style and palette (with\ntheir labels and compositions; a phrase of several lines left to right, each line in its own font and palette), the\ncharacters they need (only in the variants and fonts they use), and the logotypes. A phrase in a gradient palette is\npainted across its whole box. `font` loads a typeface at a weight.",
+          "examples": ["const { documents, folders } = generateText(design, phrases, icon, background, font);"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "isCharacterFolder",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/text-generate",
+          "signatures": ["isCharacterFolder(name: string): boolean"],
+          "summary": "Whether a folder under `source/` holds a character asset: a single character, or a named one.",
+          "examples": ["isCharacterFolder(\"s\"); // true"],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "text-write",
+      "summary": "",
+      "exports": [
+        {
+          "name": "NAMED_CHARACTERS",
+          "kind": "constant",
+          "import": "@sharadox/brand-generator-web-library/text-write",
+          "signatures": ["NAMED_CHARACTERS: Record<string, string>"],
+          "summary": "Characters without a case, named by their folder (a character can't always be a folder name).",
+          "examples": [],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "characterFolder",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/text-write",
+          "signatures": ["characterFolder(character: string): [string, string | undefined]"],
+          "summary": "The folder of a character and its casing folder, if it has one: a letter's folder is the lowercase letter, its\ncasing folder picks the case; named characters have none.",
+          "examples": [
+            "characterFolder(\"S\"); // [\"s\", \"uppercase\"]\ncharacterFolder(\"@\"); // [\"at-sign\", undefined]\ncharacterFolder(\"7\"); // [\"7\", undefined]"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "characterLabel",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/text-write",
+          "signatures": ["characterLabel(character: string): string"],
+          "summary": "The label of a character's path and text: the character, or its name.",
+          "examples": ["characterLabel(\".\"); // \"full-stop\""],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "textLayerStyle",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/text-write",
+          "signatures": [
+            "textLayerStyle(design: BrandDesign, typeface: string, weight: string, palette: string): [string, string][]"
+          ],
+          "summary": "The `index` layer style of a text: the font trio, the fill in a palette, no stroke.",
+          "examples": [
+            "textLayerStyle(design, \"sans-serif\", \"emphasis\", \"brand\"); // [[\"font-family\", \"Geist\"], …]"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "textGuides",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/text-write",
+          "signatures": ["textGuides(width: number): XmlNode[]"],
+          "summary": "The guides of a text line `width` wide: the down (baseline), center and up lines, then the border.",
+          "examples": ["textGuides(12.364);"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "placeText",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/text-write",
+          "signatures": ["placeText(layout: Layout, direction: string, reversed: boolean): TextPlacement"],
+          "summary": "Where each glyph goes in a text direction: `left-to-right` as shaped; `right-to-left` the same (mirrored when\n`reversed`); `top-to-bottom` and `bottom-to-top` stack upright letters in a 32 wide column, one every 22\n(`reversed` puts the first at the bottom).",
+          "examples": ["placeText(layout, \"left-to-right\", false).width;"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "placedGuides",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/text-write",
+          "signatures": ["placedGuides(placement: TextPlacement): XmlNode[]"],
+          "summary": "The guides of a placed text: a line's, or a stacked column's center line and border.",
+          "examples": ["placedGuides(placeText(layout, \"top-to-bottom\", false));"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "writeCharacter",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/text-write",
+          "signatures": ["writeCharacter(font: TextFont, character: string): { nodes: XmlNode[]; width: number }"],
+          "summary": "A character's artwork: its hidden outline, then its editable text (moved left by its side bearing), and its ink width.",
+          "examples": ["const { nodes, width } = writeCharacter(font, \"S\");"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "translatePath",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/text-write",
+          "signatures": ["translatePath(d: string, x: number, y: number): string"],
+          "summary": "A path's absolute commands moved by (x, y).",
+          "examples": ["translatePath(\"M 0 0 L 1 2 Z\", 10, 0); // \"M 10 0 L 11 2 Z\""],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "TextOptions",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/text-write",
+          "signatures": ["interface TextOptions"],
+          "summary": "How a text is written besides its placement.",
+          "examples": [],
+          "members": [
+            {
+              "name": "baked",
+              "type": "boolean",
+              "optional": true,
+              "summary": "The letters' outlines in the text's own coordinates (no transform per letter), so one gradient spans them.",
+              "default": ""
+            },
+            {
+              "name": "letterSpacing",
+              "type": "number",
+              "optional": true,
+              "summary": "The letter spacing the layout was made with, in em, for the editable text.",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        },
+        {
+          "name": "writeText",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/text-write",
+          "signatures": [
+            "writeText(font: TextFont, layout: Layout, placement: TextPlacement, text: string, label: string, options?: TextOptions): XmlNode[]"
+          ],
+          "summary": "A text's artwork built from its characters' artwork, each where the placement puts it: the hidden letters (last to\nfirst), then the editable text, both labeled `label`.",
+          "examples": ["writeText(font, layout, placeText(layout, \"left-to-right\", false), \"Sharadox\", \"name\");"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "applyCasing",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/text-write",
+          "signatures": ["applyCasing(value: string, casing: string): string"],
+          "summary": "The input (title case, no full stop) in a casing: `lowercase`, `uppercase`, `text` (sentence case with a full\nstop) or `emphasis` (as written).",
+          "examples": [
+            "applyCasing(\"Technologies That Simplify the World\", \"text\"); // \"Technologies that simplify the world.\""
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "TextPlacement",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/text-write/type",
+          "signatures": ["interface TextPlacement"],
+          "summary": "Where each glyph of a layout goes in a text direction (its ink's left edge, its line's top) and the canvas.",
+          "examples": [],
+          "members": [
+            {
+              "name": "at",
+              "type": "[number, number][]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "width",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "height",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "stacked",
+              "type": "boolean",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "transform",
+      "summary": "",
+      "exports": [
+        {
+          "name": "IDENTITY",
+          "kind": "constant",
+          "import": "@sharadox/brand-generator-web-library/transform",
+          "signatures": ["IDENTITY: Transform"],
+          "summary": "The identity transform.",
+          "examples": ["concatenateTransforms(IDENTITY, IDENTITY); // IDENTITY"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "isIdentity",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/transform",
+          "signatures": ["isIdentity(transform: Transform): boolean"],
+          "summary": "Whether a transform is the identity (tiny-skia's `is_identity`: -0 counts as 0).",
+          "examples": ["isIdentity({ sx: 1, ky: 0, kx: 0, sy: 1, tx: 0, ty: -0 }); // true"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "concatenateTransforms",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/transform",
+          "signatures": ["concatenateTransforms(a: Transform, b: Transform): Transform"],
+          "summary": "tiny-skia-path 0.12's `a.pre_concat(b)` in f32: `b` applied first, then `a`.",
+          "examples": [
+            "concatenateTransforms({ ...IDENTITY, sx: 2, sy: 2 }, { ...IDENTITY, tx: 3 }); // { sx: 2, …, tx: 6, ty: 0 }"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "readSvgTransform",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/transform",
+          "signatures": ["readSvgTransform(text: string): Transform | null | undefined"],
+          "summary": "Reads an SVG `transform` attribute like usvg 0.51: svgtypes 0.16 composes the list in f64, then it is rounded to\nf32.",
+          "examples": [
+            "readSvgTransform(\"translate(10 20) scale(2)\"); // { sx: 2, ky: 0, kx: 0, sy: 2, tx: 10, ty: 20 }"
+          ],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "Transform",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/transform/type",
+          "signatures": ["interface Transform"],
+          "summary": "A 2D affine transform in tiny-skia's layout (f32): a point (x, y) becomes (sx·x + kx·y + tx, ky·x + sy·y + ty).",
+          "examples": [],
+          "members": [
+            {
+              "name": "sx",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "ky",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "kx",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "sy",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "tx",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "ty",
+              "type": "number",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "xml-node",
+      "summary": "",
+      "exports": [
+        {
+          "name": "element",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/xml-node",
+          "signatures": [
+            "element(name: string, attributes?: [string, string][], children?: XmlNode[], text?: string): XmlNode"
+          ],
+          "summary": "An XML element. Attributes keep the order they are given in.",
+          "examples": ["element(\"rect\", [[\"x\", \"0\"], [\"y\", \"0\"]]);"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "attributeOf",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/xml-node",
+          "signatures": ["attributeOf(node: XmlNode, key: string): string | undefined"],
+          "summary": "An attribute's value, if the element has it.",
+          "examples": ["attributeOf(element(\"rect\", [[\"x\", \"4\"]]), \"x\"); // \"4\""],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "attributeSet",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/xml-node",
+          "signatures": ["attributeSet(node: XmlNode, key: string, value: string): void"],
+          "summary": "Changes an attribute's value in place; the attribute must exist.",
+          "examples": ["attributeSet(node, \"rx\", \"1\");"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "valuesMap",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/xml-node",
+          "signatures": ["valuesMap(node: XmlNode, change: (value: string) => string): XmlNode"],
+          "summary": "A copy of a tree with `change` applied to every attribute value.",
+          "examples": ["valuesMap(tree, (value) => value.replaceAll(\"{brand}\", \"#ffffff\"));"],
+          "members": [],
+          "deprecated": null
+        },
+        {
+          "name": "XmlNode",
+          "kind": "interface",
+          "import": "@sharadox/brand-generator-web-library/xml-node/type",
+          "signatures": ["interface XmlNode"],
+          "summary": "One XML element: its name (with an `inkscape:` or `sodipodi:` prefix when it has one), its attributes in order, its children, and the text of a leaf element.",
+          "examples": [],
+          "members": [
+            {
+              "name": "name",
+              "type": "string",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "attributes",
+              "type": "[string, string][]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "children",
+              "type": "XmlNode[]",
+              "optional": false,
+              "summary": "",
+              "default": ""
+            },
+            {
+              "name": "text",
+              "type": "string",
+              "optional": true,
+              "summary": "",
+              "default": ""
+            }
+          ],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "xml-read",
+      "summary": "",
+      "exports": [
+        {
+          "name": "readXml",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/xml-read",
+          "signatures": ["readXml(text: string): XmlNode"],
+          "summary": "Reads an XML document (an Inkscape SVG) into a tree, as the generator needs it: elements and attributes in the\nInkscape or Sodipodi namespace get those prefixes, others their local name; namespace declarations, comments and\nprocessing instructions are left out; attribute values are decoded and their tabs and line breaks become spaces\n(XML attribute-value normalization); a leaf element keeps its text, trimmed, when there is any.",
+          "examples": [
+            "readXml('<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 32\"/>'); // { name: \"svg\", attributes: [[\"viewBox\", \"0 0 32 32\"]], children: [] }"
+          ],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    },
+    {
+      "name": "xml-write",
+      "summary": "",
+      "exports": [
+        {
+          "name": "writeXml",
+          "kind": "function",
+          "import": "@sharadox/brand-generator-web-library/xml-write",
+          "signatures": ["writeXml(node: XmlNode): string"],
+          "summary": "Writes a tree as XML, one element per line indented with tabs (Prettier formats it afterwards): groups and the\nroot stay open/close pairs (`></g>`), other empty elements close themselves, leaf text is written with `&` and `<`\nescaped.",
+          "examples": [
+            "writeXml(element(\"svg\", [[\"viewBox\", \"0 0 32 32\"]])); // '<svg viewBox=\"0 0 32 32\"></svg>\\n'"
+          ],
+          "members": [],
+          "deprecated": null
+        }
+      ]
+    }
+  ]
+}

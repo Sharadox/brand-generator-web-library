@@ -1,18 +1,425 @@
 # @sharadox/brand-generator-web-library
 
-> Generates a brand's whole asset library (icon, backgrounds, names, descriptions, email with labeled QR codes, logotypes, characters, compositions on canvases, PDF/X-1a business cards) from hand-drawn Inkscape inputs and a JSON design configuration. Each variant folder gets inkscape.svg, index.svg (rgb() colors, no Inkscape markup, Prettier-formatted), PNGs (Inkscape), favicon.ico (ImageMagick), index.pdf on print canvases, and index.tsx (a React component of index.svg). Brand-agnostic; used by every <brand>-brand-web-library. TypeScript port of the Rust sharadox-brand-generator, byte-identical output.
+> Generates a brand's asset library (icons, logotypes, names, backgrounds, QR codes, print cards) from hand-drawn inputs and a design configuration.
 
-- bin brand-generate [--no-image] [--no-component] [--workers <n>] [<brand folder>]: run in a brand library; inputs in source/generator/input/ (index.json = the full configuration), output in source/<item>/…; image cache ~/.cache/brand-generator-web-library/image-cache/<package>; ends with source/generator/checksum.txt (sha256 of every generated file). Needs Inkscape 1.4, ImageMagick 7, the brand's node_modules/prettier, the configured fonts (FONTS=<folder> overrides configuration.fonts)
-- brand-generate generateBrand({ repository, images = true, components = true, workers, cache, run, log }): the same from code; run(program, parameters, folder?) replaces Inkscape/ImageMagick/Prettier (tests)
-- bin brand-asset-copy [<site folder>] / brand-asset-copy copyBrandAssets({ root, configuration? }) → { source, files }: in a site, copies the brand assets listed in its brand-asset.json ({ "package": "@sharadox/<brand>-brand-web-library", "all": false, "files": ["<generated path>", …] }) from the package's distribution/ into public/source/<generated path>, served at <domain>/source/<generated path>. Default and owner's decision: only the files the site uses. "all": true copies every asset file (svg, png, ico, pdf, txt; no code, no inkscape.svg): about 134 MB per Vercel deployment for Sharadox, needs the owner's yes. Missing file, unsafe path, unknown key or package not installed → BrandAssetError. Run it in the site's prepare script; .gitignore /public/source/* with ! negations for the site's own folders
-- brand-check checkBrand(repository) → { missing, changed, unlisted } (all empty = untouched); writeChecksums(repository, folders); CHECKSUM_FILE = "source/generator/checksum.txt"
-- component-write componentName(["icon","rounded","inherit","brand"]) = "IconRoundedInheritBrand"; writeComponent(folder, svg) → TSX source: export function <Name>({ label, ...svgProps }) (label → role img + aria-label, none → aria-hidden; inherit colors as CSS light-dark()); writeComponents(repository, folders)
-- configuration-read readConfiguration(json) → Configuration (configuration/type), every key checked; configuration-merge mergeConfiguration(base, patch) (RFC 7386)
-- Optional configuration (default off): colorStyles[].gradients (linear, angle or x1..y2, stops with cmyk), typefaces[].style "italic", canvases[].radius, icon.palettes, icon.folders (more icons with the icon's settings, each from its own input, e.g. calendar/icon), background.photos [{ colorStyle, canvas, file, print?, overlays? }], phrases[].letterSpacing/lineHeight/align/lines (multi-line, per-line style, other phrases' lines), logotype as a list with folder/phrasePalette/phraseScale/placement "icon"/parts (each logotype also cut into part/icon and part/phrase at the icon's edge, SVGs and components only, for two links), print.cards [{ folder, front, back }] (two-page PDF)
-- pdf-write writePdf(svg | svg[], { canvas: { name, width, height, bleed }, colors: [{ rgb, cmyk }], print: { outputConditionIdentifier, outputCondition, registryName, date }, producer, images? }) → Uint8Array (PDF/X-1a:2001, CMYK only; linear gradients as shadings, images from CMYK JPEGs by href, one page per SVG)
-- qr-code-encode encodeQrCode(content, "L"|"M"|"Q"|"H", version?) → { version, width, dark: boolean[] } (as Rust qrcode 0.15)
-- text-write characterFolder(character) → [folder, casing?]: letters lowercase + lowercase|uppercase, digits themselves, NAMED_CHARACTERS . full-stop, @ at-sign, & ampersand, · middle-dot, + plus-sign, / solidus (anything else throws)
-- text-font new TextFont(path): layout(text) → { glyphs: { character, path, position, inkWidth, bearing }[], width }, joins(text); 32-unit line, font size 22, baseline 24
-- Every step is its own export path (icon-generate, background-generate, text-generate, logotype-generate, label-generate, asset-compose, production-convert, image-export, svg-format, xml-read, xml-write, number-write…); AGENTS.md documents inputs, every configuration key, the path grammar and output formats
-- License: Sharadox Open Source License
-- Changes by version: CHANGELOG.md
+Full documentation: https://sharadox.com/en/documentation/brand-generator-web-library
+
+Generates a brand's whole asset library from its hand-drawn inputs and a design configuration: the icon, backgrounds,
+names, descriptions, the email address with labeled QR codes, logotypes, every character, compositions on canvases
+(padded, square, landscape, portrait) and print-ready business cards. Every variant gets its own folder with an
+Inkscape SVG (`inkscape.svg`), a production SVG (`index.svg`), PNGs, favicons, PDF/X-1a print files and a React
+component (`index.tsx`). Brand-agnostic: each brand brings its own colors, color styles, corner styles, typefaces,
+weights, canvases, phrases, logotype placings and exports, and optionally gradient colors, photo backgrounds,
+multi-line phrases, several logotypes (each optionally cut into its icon and phrase parts, for two links) and two-sided print cards (see `AGENTS.md`, Configuration). It replaces the Rust `sharadox-brand-generator`, file for
+file the same output.
+
+## Use
+
+```sh
+pnpm brand-generate                               # everything: SVGs, PDFs, texts, components, PNGs, favicons, checksums
+pnpm brand-generate --no-image                    # no PNGs (fast; the next full run exports them again)
+pnpm brand-generate --no-component                # no index.tsx
+pnpm brand-generate --workers 4 <brand folder>    # parallel Inkscape exports, another folder
+```
+
+The inputs are in `source/generator/input/` (`index.json`, the configuration, then one folder per input, as
+`AGENTS.md` describes); the assets are written to `source/<item>/…`. A run deletes and rebuilds the folders it owns,
+reuses every PNG whose `inkscape.svg` did not change (an image cache in `~/.cache/brand-generator-web-library/`), and
+ends by writing `source/generator/checksum.txt`: the SHA-256 of every generated file, which a test in the brand
+library checks on every commit. Output is deterministic.
+
+## Serve a brand's assets on a site
+
+A site serves the brand assets it uses as plain static files at `<domain>/source/<generated path>` (the same path as
+in the brand package: `distribution/<path>`, exported as `<package>/source/<path>`), never as pages. The
+`brand-asset-copy` command copies them from the installed brand library into the site's `public/source/`, from a
+`brand-asset.json` at the site's root:
+
+```json
+{
+  "package": "@sharadox/sharadox-brand-web-library",
+  "all": false,
+  "files": [
+    "icon/rounded/black/brand/add/background/square/black/background/192x192.png",
+    "icon/rounded/black/brand/add/background/square/black/background/512x512.png"
+  ]
+}
+```
+
+- `files`: the generated paths the site uses (application icons, logo files, share images, email logos). This is the
+  default and the owner's decision: each site serves only what it uses.
+- `all`: the one-line switch to serve every asset file of the package (SVG, PNG, ICO, PDF, TXT; never code, never the
+  editable `inkscape.svg`). **Leave it `false`:** for Sharadox that is about 134 MB, stored again by every Vercel
+  deployment (against Vercel's Deployment Storage limits and price), so turning it on needs the owner's yes first.
+
+A listed file the package doesn't have, an unsafe path (absolute, `..`, backslashes), an unknown key or a brand package
+that isn't installed fails the command, so a site never deploys without a file it links to.
+
+Wire it into the site's install, so every install (local, continuous integration, Vercel) has the files, also when
+Turborepo replays a cached build:
+
+```jsonc
+// package.json
+{
+  "devDependencies": { "@sharadox/brand-generator-web-library": "…" },
+  "scripts": { "prepare": "turborepo-configuration next-js-application && brand-asset-copy && (husky || true)" },
+}
+```
+
+The copies are build output, not source: the site's `.gitignore` ignores `public/source/` except its own folders
+(`/public/source/*`, then `!/public/source/photo/` and so on). Files dropped from the list stay in a local
+`public/source/` until it is deleted; fresh installs never have them.
+
+## Install
+
+```sh
+pnpm add -D @sharadox/brand-generator-web-library
+```
+
+## API
+
+Each export in a line: its signature and the first sentence of its JSDoc. Its properties, examples and the rest of its words: https://sharadox.com/en/documentation/brand-generator-web-library.
+
+### `@sharadox/brand-generator-web-library/asset-compose`
+
+- `selectCompositions(design: BrandDesign, backgrounds: Backgrounds | undefined, own: string | undefined, style: string, direction?: string): [string, string][]`: The backgrounds (corner style, canvas) an asset in color style `style` is added to, as configured.
+- `composeAsset(design: BrandDesign, asset: Layers, label: string, background: Input, canvas: string, corner: string, style?: string): Layers`: Adds an asset to the background on a canvas (`add/background/…`): the background fitted to the canvas, the asset placed by its spaced part (its insets skipped), its layer style the composition's, its guides before the background's.
+- `placed(node: XmlNode, transform: string): XmlNode`: Adds a transform to a drawn element, keeping the attribute order: geometry, `transform`, `style`, then `inkscape:*`.
+- `styled(node: XmlNode, properties: [string, string][]): XmlNode`: Adds style properties to an element: merged into its `style`, or a new `style` before its `inkscape:*` attributes.
+
+### `@sharadox/brand-generator-web-library/asset-document`
+
+- `VARIANTS: readonly [readonly [], readonly ["template"], readonly ["add", "template"]]`: The 3 variants of every asset folder: artwork only, guides only (`template`), both (`add/template`).
+- `writeSkeleton(design: BrandDesign, layers: Layers, variant: readonly string[]): XmlNode`: The `inkscape.svg` tree of one variant (its folder, from `VARIANTS`): the root, the editor settings, the `index` layer (the artwork) and the locked `template` group (the guides).
+- `writeDocuments(design: BrandDesign, folder: string[], style: string, layers: Layers, exports: Exports): AssetDocument[]`: The 3 variant documents of one asset folder.
+- `interface Layers`: Everything that differs between assets: what goes into the `inkscape.svg` skeleton.
+- `interface AssetDocument`: One file set to write: its folder (under `source/`), color style, tree with palette tokens, size and exports.
+
+### `@sharadox/brand-generator-web-library/background-generate`
+
+- `placeBackground(design: BrandDesign, input: Input, canvas: string, corner: string, assetWidth: number, assetHeight: number, style?: string): Layers`: The background fitted to the canvas of an asset of the given size, in a corner style: every rect covering the whole input covers the whole canvas, a circle centered on a square input keeps its share of the side (square canvases only).
+- `generateBackground(design: BrandDesign, input: Input): AssetDocument[]`: The background alone, in its configured palette, corner styles, color styles and canvases.
+- `compositionFolder(design: BrandDesign, asset: string[], canvas: string, corner: string, style: string): string[]`: The folder of an asset added to the background: `<asset>/add/background/[<canvas>/]<corner>/<color style>/<palette>`.
+
+### `@sharadox/brand-generator-web-library/brand-asset-copy`
+
+- `BRAND_ASSET_FILE: "brand-asset.json"`: The configuration file at a site's root.
+- `SERVED_FOLDER: "public/source"`: Where the copies go, under the site's folder: served at `<domain>/source/<generated path>`.
+- `class BrandAssetError extends Error`: Why brand assets can't be copied (the install or build then fails).
+- `readBrandAssetConfiguration(value: unknown): Required<BrandAssetConfiguration>`: Checks a parsed `brand-asset.json` and fills the defaults (`all: false`, `files: []`).
+- `copyBrandAssets(properties: BrandAssetCopyOptions): BrandAssetCopyResult`: Copies a brand library's generated assets into a site's `public/source/`, so the site serves them as static files at `<domain>/source/<generated path>` (the same path as in the package: `distribution/<path>`, exported as `<package>/source/<path>`).
+- `interface BrandAssetConfiguration`: A site's `brand-asset.json`: which brand assets it serves at `<domain>/source/<generated path>`.
+- `interface BrandAssetCopyOptions`: Where to copy from and to.
+- `interface BrandAssetCopyResult`: What was copied.
+
+### `@sharadox/brand-generator-web-library/brand-check`
+
+- `CHECKSUM_FILE: "source/generator/checksum.txt"`: The checksum list of a brand library: one `<sha256> <path under source/>` line per generated file, sorted.
+- `writeChecksums(repository: string, folders: string[]): void`: Writes the checksum list of every file in the generated folders (under `source/`).
+- `checkBrand(repository: string): BrandCheck`: Compares a brand library's generated files with its checksum list: what is missing, changed, or not listed in a folder the list covers (its paths' first folders).
+- `interface BrandCheck`: How a brand library's generated files differ from its checksum list.
+
+### `@sharadox/brand-generator-web-library/brand-design`
+
+- `class BrandDesign`: A brand's design, as its configuration defines it: the lookups every generator step needs (color styles and their colors, palette tokens, corner radii, canvases and the placement math).
+- `writeTransform(properties: Placement): string`: A placement as an SVG transform: `translate(x y)`, then ` scale(s)` when scaled.
+- `interface Placement`: Where an asset goes on a canvas: moved by `x`, `y`, then scaled by `scale`.
+
+### `@sharadox/brand-generator-web-library/brand-generate`
+
+- `generateBrand(options: BrandGenerateOptions): Promise<void>`: Generates a brand library from its inputs (`source/generator/input/`: `index.json`, the configuration, and the hand-drawn drawings and texts): every asset folder under `source/` is deleted and written again (`inkscape.svg`, `index.svg` with its gradients and photos, print PDFs and two-sided cards, texts), the SVGs are formatted with the brand's Prettier, the PNGs and favicons are exported with Inkscape and ImageMagick (reusing every cached one whose `inkscape.svg` did not change), and a React component is written beside every `index.svg`.
+- `interface BrandGenerateOptions`: How a brand library is generated.
+
+### `@sharadox/brand-generator-web-library/brand-generate/default-background`
+
+- `DEFAULT_BACKGROUND: "<svg\n\txmlns=\"http://www.w3.org/2000/svg\"\n\tviewBox=\"0 0 64 64\"\n\txmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\"\n\txmlns:sodipodi=\"htt…`
+
+### `@sharadox/brand-generator-web-library/color-rgb`
+
+- `writeRgb(hex: string): string | undefined`: A `#rrggbb` color as CSS Color 4 `rgb(r g b)`, or nothing when it is not one.
+
+### `@sharadox/brand-generator-web-library/component-write`
+
+- `componentName(folder: string[]): string`: A component's name from its folder under `source/`: every folder name in Pascal case, joined (after `Digit` when it starts with a digit, a digit character's folder).
+- `writeComponent(folder: string[], svg: string): string`: The React component of an `index.svg`: the drawing as inline SVG (colors of a light/dark style as `light-dark()`, which follows the CSS `color-scheme` where it is drawn), named `label` for assistive technology or hidden from it when there is none, and every other SVG property passed on (a `className`, a size).
+- `writeComponents(repository: string, folders: string[], command?: (program: string, parameters: string[], folder: string) => Promise<unknown>): Promise<void>`: Writes `index.tsx` beside every given `index.svg` folder (absolute paths under the repository's `source/`), then formats them with the brand's Prettier.
+
+### `@sharadox/brand-generator-web-library/configuration`
+
+- `interface Configuration`: A brand's configuration: everything that is a brand choice (colors, color styles, corner styles, typefaces, weights, canvases, which variants each asset gets and what it exports).
+- `interface PrintSettings`: The output intent of every print PDF (PDF/X-1a:2001): a registered characterization, named, not embedded.
+- `interface CardSettings`: A two-sided print card: `<folder>/index.pdf`, page 1 the front, page 2 the back.
+- `interface ColorStyleSettings`: A color style: its own colors (and print CMYK percentages), or a light/dark pair of other color styles.
+- `interface GradientSettings`: A linear gradient: across the painted shape's box, by its CSS `angle` (degrees; only where the box is known: text lines and overlays) or by the line from (`x1`, `y1`) to (`x2`, `y2`) in the box's fractions.
+- `interface GradientStop`
+- `interface CornerStyleSettings`
+- `interface TypefaceSettings`
+- `interface WeightSettings`
+- `interface CanvasSettings`
+- `interface PrintCanvas`: A print canvas's bleed, safe margin, and the palette that replaces translucent colors.
+- `interface Exports`: What an asset exports besides `inkscape.svg` and `index.svg`.
+- `interface Backgrounds`: The backgrounds an asset is added to (`add/background/…`).
+- `interface IconSettings`
+- `interface BackgroundSettings`
+- `interface PhotoSettings`: A photo filling a canvas (cover) in one color style, over the background's flat color, under its overlays.
+- `interface OverlaySettings`: A rectangle painted over the photo (default: the whole canvas), in a palette, with an opacity (default 1).
+- `interface PhraseSettings`: A text asset written from `input/<name>/index.txt`, or one per item data folder (language).
+- `interface PhraseLine`: One line of a multi-line phrase: the input's next line, or another phrase's text (`phrase`: all its lines, their own styles over this one's), in the phrase's variant unless it sets its own typeface, weight, casing or palette.
+- `interface LogotypeSettings`: The icon with a phrase, in every font and casing of that phrase.
+- `type AddedPhrase = string | PhraseSelection`: A phrase added to the logotype: its name, or a selection of its variants.
+- `interface PhraseSelection`
+- `interface LabeledSettings`: A phrase drawn with labels marking extents of it.
+- `interface LabelSettings`
+- `interface QrSettings`
+- `interface QrAssets`
+- `interface LineSettings`
+- `interface CharacterSettings`
+
+### `@sharadox/brand-generator-web-library/configuration-merge`
+
+- `mergeConfiguration(base: unknown, patch: unknown): unknown`: Merges a JSON Merge Patch (RFC 7386) over a value: objects merge key by key, `null` removes a key, anything else (lists, numbers, text) replaces.
+
+### `@sharadox/brand-generator-web-library/configuration-read`
+
+- `TEXT_DIRECTIONS: string[]`: The text directions a phrase can be written in.
+- `LOGOTYPE_DIRECTIONS: string[]`: The directions a logotype can be laid out in.
+- `ALIGNMENTS: string[]`: How a multi-line phrase's lines line up.
+- `logotypeList(configuration: Configuration): LogotypeSettings[]`: The configured logotypes, as a list (none, one or several).
+- `readConfiguration(value: unknown): Configuration`: Reads a brand configuration (parsed JSON): refuses unknown keys, missing keys, values of the wrong kind and every name used but not defined (a color style, palette, corner style, typeface, weight, casing, canvas, direction…).
+
+### `@sharadox/brand-generator-web-library/corner-apply`
+
+- `applyCornerToArtwork(nodes: XmlNode[], radius: number): XmlNode[]`: The artwork (an `index` layer's children) in a corner style of radius `radius`: every path's external corners rounded (see `roundPath`); radius 0 leaves it as drawn.
+- `applyCornerToShapes(nodes: XmlNode[], cornerRadius: number, radius: number): XmlNode[]`: Guides or shapes in a corner style: every `rect` but `border` (which delimits the canvas, not a shape) gets `rx`/`ry` = `radius`, when the corner style (`cornerRadius`) is not sharp.
+
+### `@sharadox/brand-generator-web-library/correctly-rounded-math`
+
+- `sine(angle: number): number`: The sine of an angle, correctly rounded.
+- `cosine(angle: number): number`: The cosine of an angle, correctly rounded.
+- `tangent(angle: number): number`: The tangent of an angle, correctly rounded.
+- `arcTangent2(y: number, x: number): number`: The angle of the point (x, y) from the positive x axis (`atan2`), correctly rounded.
+
+### `@sharadox/brand-generator-web-library/icon-generate`
+
+- `generateIcon(design: BrandDesign, icon: Input, background: Input, folder?: string): AssetDocument[]`: The icon alone, in every configured corner style, color style and palette (`icon/<corner>/<color style>/<palette>`: the input's palette, or each of `palettes` in its place), and added to its configured backgrounds.
+
+### `@sharadox/brand-generator-web-library/image-export`
+
+- `imageName(properties: Image): string`: An image's file name: `index.png`, or `<width>x<height>.png`.
+- `exportActions(job: ImageJob): string`: The Inkscape actions that export a job's PNGs from its page.
+- `exportImages(jobs: ImageJob[], workers: number, progress?: (done: number, total: number) => void, command?: (program: string, parameters: string[], folder?: string) => Promise<unknown>): Promise<void>`: Exports every job's PNGs from its `inkscape.svg` with the Inkscape command line, `workers` at a time (each run with its own application ID: parallel instances sharing one crash; a failing run is tried 3 times), then packs each favicon with ImageMagick (`magick`).
+- `interface Image`: One PNG to export: its size, and whether it is the main one (`index.png`; the others `<width>x<height>.png`).
+- `interface ImageJob`: The images of one folder, exported from its `inkscape.svg`, and the sizes packed into `favicon.ico`.
+
+### `@sharadox/brand-generator-web-library/input-read`
+
+- `findInput(design: BrandDesign, inputs: string, asset: string, palette: string): Input | undefined`: Finds and reads the input of an asset drawn in `palette`: `<inputs>/<asset>/<sharp corner style>/<color style>/<palette>/add/template/inkscape.svg`, drawn in any color style with colors of its own.
+- `readInput(design: BrandDesign, text: string, palette: string, style?: string): Input`: Reads an input drawing.
+- `interface Input`: A hand-drawn input: its size, editor settings, `index` layer style and artwork, and `template` guides.
+
+### `@sharadox/brand-generator-web-library/label-generate`
+
+- `labelCodes(settings: LabeledSettings, text: string): [(string | undefined)[], QrErrorCorrection, number | undefined]`: The QR contents of the labels (none for a text label), their error correction, and their version: the largest any of them needs, so every code has the same size.
+- `writeDashes(from: Point, to: Point, first: End, last: End, dash: number, target: number): Point[][]`: The dashes of a straight run between its end dashes, spaced evenly: as many as fit with gaps closest to `target`.
+- `generateQrCodes(design: BrandDesign, settings: LabeledSettings, text: string, background: Input): AssetDocument[]`: The labels' QR codes as assets of their own (`<label>/<folder>/<code|box>/<corner>/<color style>/<palette>`), for every labeled corner style: `code` alone at its drawing size, `box` in its box with the labels' padding, border and radii; and on their configured backgrounds.
+- `generateLabels(design: BrandDesign, settings: LabeledSettings, phrase: LabeledPhrase, textFont: TextFont, background: Input): AssetDocument[]`: A phrase with its labels: each marks an extent of the text with a dashed line ending at a chip (its text, or a QR code in a box), in every labeled corner style and color style (`…/<palette>/add/<folder>/<corner>/<color style>/<label palette>`), and on its configured backgrounds.
+- `interface LabeledPhrase`: A phrase drawn at one text direction, font and casing, to be labeled.
+
+### `@sharadox/brand-generator-web-library/line-write`
+
+- `specifyLines(lines: PhraseLineText[], settings: PhraseSettings, variant: LineVariant): LineSpecification[]`: The lines of a multi-line phrase in one variant: each line's text in its casing, and its typeface, weight, palette, size, letter spacing, line height and gap (its own, else the phrase's, else the variant's or the default).
+- `writeLines(design: BrandDesign, lines: LineSpecification[], variant: LineVariant, font: (typeface: string, weight: string) => TextFont, label: string, align: string): DrawnLines`: A multi-line phrase's artwork and guides: each line a group (`line`) moved to its place and scaled by its size, the lines stacked from the first text box's top, each taking its line height (the text box centered in it) after its gap, and lined up at the `start`, `center` or `end`.
+- `interface LineVariant`: The variant of a multi-line phrase: what its lines take unless they set their own.
+- `interface LineSpecification`: One line, resolved: its text in its casing and everything it is drawn with.
+- `interface DrawnLines`: A multi-line phrase drawn: its artwork and guides, its size and its empty outer parts.
+
+### `@sharadox/brand-generator-web-library/logotype-generate`
+
+- `selects(added: AddedPhrase, name: string, fonts: string[], palette: string): boolean`: Whether an added phrase selection keeps a drawn variant (its fonts and palette).
+- `generateLogotype(design: BrandDesign, settings: LogotypeSettings, phrases: DrawnPhrase[], icon: Input, background: Input): AssetDocument[]`: Every logotype: the icon and the logotype's phrase (at every font and casing it is drawn in, scaled by `phraseScale`, in `phrasePalette`), in every configured corner style, direction and color style, with the phrases added to it, and on their backgrounds (by their icon's size with the `icon` placement), in its folder.
+- `interface DrawnPhrase`: A phrase drawn at one text direction, font and casing, for the logotype (its phrase or one added to it).
+
+### `@sharadox/brand-generator-web-library/number-read`
+
+- `readNumber(text: string): number | undefined`: Reads a number the way the original generator (Rust's `str::parse::<f64>`) does: decimal and exponent forms, `inf`, `infinity` and `nan` in any case; nothing for anything else (empty text, spaces, hexadecimal).
+
+### `@sharadox/brand-generator-web-library/number-write`
+
+- `writeNumber(value: number): string`: Writes a number with full precision but without float noise: rounded exactly at 12 decimals (ties to even, as Rust's `{:.12}` does), then without trailing zeros; negative zero is `0`.
+
+### `@sharadox/brand-generator-web-library/paint-server-add`
+
+- `gradientLine(gradient: GradientSettings, properties: [number, number, number, number]): [number, number, number, number]`: A gradient's line across a box (x, y, width, height): by its CSS angle, centered, long enough that the end stops reach the farthest corners; or its fractions of the box.
+- `addPaintServers(design: BrandDesign, tree: XmlNode, style: string): XmlNode`: Paints every gradient palette of a tree in a color style: each palette token (`{brand}`, or `{brand x y w h}` with the box it paints) whose palette has a gradient in that style becomes `url(#<palette>-<style>[-<box>])`, and the gradients go in a `<defs>` (after the editor settings), their stop colors as stop tokens (`{brand#0}`), so a light/dark style's colors follow the system like any other.
+
+### `@sharadox/brand-generator-web-library/path-builder`
+
+- `class PathBuilder`: Builds a path in f32 exactly like tiny-skia-path 0.12's `PathBuilder` (with usvg 0.51's `arc_to` extension): the same verbs, the same points, the same implicit move after a close.
+- `type PathVerb = "move" | "line" | "quadratic" | "cubic" | "close"`: A path segment kind, as tiny-skia stores it.
+- `interface PathData`: A path as tiny-skia stores it: its verbs, and its points as x, y pairs in f32.
+
+### `@sharadox/brand-generator-web-library/path-round`
+
+- `roundPath(d: string, radius: number): string`: Rounds every external corner (its inside filled, even-odd) of a path of `M`, `L`, `A` (circular) and `Z` subpaths by `radius`: each becomes an arc tangent to both edges; internal corners and joints next to arcs stay as they are.
+
+### `@sharadox/brand-generator-web-library/pdf-number-write`
+
+- `writePdfNumber(value: number): string`: Writes an f32 number the way pdf-writer 0.15 writes a PDF real: as an integer when it is one (Rust's saturating `as i32` cast), otherwise as ryu's shortest decimal that reads back as the same f32, and through Rust's `Display` for the extreme values ryu does not take.
+- `interface DecimalDigits`: A positive decimal number as its significant digits and a power of ten: `digits × 10^exponent`.
+
+### `@sharadox/brand-generator-web-library/pdf-string-write`
+
+- `writePdfString(bytes: readonly number[]): string`: Writes a byte string the way pdf-writer 0.15 writes a `Str`: a literal string when every byte is ASCII (parentheses escaped unless they are balanced, backslashes and control characters escaped), otherwise in hexadecimal.
+- `writePdfTextString(text: string): string`: Writes a text string the way pdf-writer 0.15 writes a `TextStr`: a literal string when it is printable ASCII, otherwise UTF-16BE with a byte order mark, in hexadecimal.
+
+### `@sharadox/brand-generator-web-library/pdf-write`
+
+- `writePdf(svg: string | string[], options: PdfWriteOptions): Uint8Array`: Writes the print PDF of an SVG drawn on a print canvas, byte for byte as the Rust brand generator does (`print::pdf`, with usvg 0.51 and pdf-writer 0.15): PDF/X-1a:2001, the page the canvas in millimeters with its bleed (`MediaBox` = `BleedBox`, `TrimBox` the cut line), every color the CMYK color of its palette, the output intent naming the registered characterization, fixed dates, and a file ID made from the content (FNV-1a, twice).
+- `interface PdfCanvas`: The print canvas a PDF is drawn on.
+- `interface PdfColor`: A palette's screen color and its print color.
+- `interface PdfPrintSettings`: The PDF/X output intent and the fixed date of every PDF.
+- `interface PdfWriteOptions`: What a print PDF is written with.
+
+### `@sharadox/brand-generator-web-library/phrase-read`
+
+- `readPhrases(configuration: Configuration, inputs: string, missing?: (name: string) => void): Phrase[]`: Every configured phrase that has an input: `<inputs>/<name>/index.txt`, or one per item data folder, `<inputs>/<name>/<item data>/index.txt` (one per language), sorted.
+- `interface Phrase`: A phrase read from its input: its item folders (`name`, `description/english`), its text and settings.
+- `interface PhraseLineText`: One line of a multi-line phrase: its text and its style (without `phrase`).
+
+### `@sharadox/brand-generator-web-library/production-convert`
+
+- `convertProduction(design: BrandDesign, tree: XmlNode, style: string): XmlNode`: Turns an `inkscape.svg` tree (with palette tokens) into the production `index.svg` tree: no editor settings or Inkscape attributes; guides as lines; text as its outlines; hidden elements dropped; styles as presentation attributes with `rgb()` colors and `calc()` evaluated; a group kept only when it selects a part of the asset.
+
+### `@sharadox/brand-generator-web-library/qr-code-block-layout`
+
+- `getQrCodeBlockLayout(version: number, level: QrErrorCorrection): QrCodeBlockLayout`: Gives how a QR code version (1 to 40) and error correction level split their codewords into blocks, from the tables of the Rust crate `qrcode` 0.15.0 (ISO/IEC 18004 table 9).
+- `interface QrCodeBlockGroup`: Blocks of the same data size, the data codewords split among them.
+- `interface QrCodeBlockLayout`: How a QR code version and error correction level split their codewords into blocks.
+
+### `@sharadox/brand-generator-web-library/qr-code-data-encode`
+
+- `encodeQrCodeData(data: Uint8Array, level: QrErrorCorrection, version?: number): QrCodeData`: Encodes a QR code's content (its bytes) as data codewords, exactly as the Rust crate `qrcode` 0.15.0 does: the same segments and modes, the same terminator and padding.
+- `interface QrCodeData`: A QR code's content as data codewords, terminated and padded to its version's capacity.
+- `type QrCodeMode = "numeric" | "alphanumeric" | "byte" | "kanji"`: An encoding mode of a run of content bytes.
+- `interface QrCodeSegment`: A run of content bytes encoded in one mode, from `begin` to `end` (excluded).
+
+### `@sharadox/brand-generator-web-library/qr-code-encode`
+
+- `encodeQrCode(content: string, level: QrErrorCorrection, version?: number): QrCode`: Encodes text (as UTF-8) in a normal QR code, module for module as the Rust crate `qrcode` 0.15.0 does: the same segments and modes, error correction, mask and format and version information.
+- `type QrErrorCorrection = "L" | "M" | "Q" | "H"`: A QR code's error correction level: about 7% (L), 15% (M), 25% (Q) or 30% (H) of it may be lost.
+- `interface QrCode`: A QR code (normal, not Micro), as the Rust crate `qrcode` 0.15.0 draws it.
+
+### `@sharadox/brand-generator-web-library/qr-code-error-correction-add`
+
+- `addQrCodeErrorCorrection(codewords: number[], version: number, level: QrErrorCorrection): QrCodeCodewords`: Splits a QR code's data codewords into its version's blocks, adds each block's Reed-Solomon error correction, and interleaves both as the Rust crate `qrcode` 0.15.0 does (`construct_codewords`).
+- `interface QrCodeCodewords`: A QR code's codewords in the order they are drawn: the blocks' data interleaved, then their error correction.
+
+### `@sharadox/brand-generator-web-library/qr-code-matrix-draw`
+
+- `drawQrCodeMatrix(version: number, level: QrErrorCorrection, data: number[], errorCorrection: number[]): boolean[]`: Draws a normal QR code (version 1 to 40) from its interleaved data and error correction codewords exactly as the Rust crate `qrcode` 0.15.0 does: function patterns, data placement, then the mask with the lowest penalty by the crate's own scoring (the first one on a tie), with its format information.
+
+### `@sharadox/brand-generator-web-library/qr-code-trace`
+
+- `traceModules(dark: boolean[], size: number): Point[][]`: The outlines of the dark modules of a `size`×`size` grid (row by row), in module units: closed polygons without repeated or collinear points, outer edges clockwise (y down) and holes the other way, so even-odd fills them right.
+- `traceQrCode(content: string, version: number, level: QrErrorCorrection, side: number, origin: Point): { outlines: Point[][]; module: number }`: The outlines of a QR code drawn `side` wide with its top left corner at `origin`, and its module size.
+- `writeCodePath(outlines: Point[][], dx: number, dy: number, radius: number): string`: The path of traced outlines moved by (`dx`, `dy`), their outer corners rounded by `radius`.
+
+### `@sharadox/brand-generator-web-library/style-property`
+
+- `writeStyle(properties: readonly (readonly [string, string])[]): string`: Joins style properties in the given order.
+- `parseStyle(value: string): [string, string][]`: Splits a style attribute back into its properties (trimmed; parts without a colon are skipped).
+
+### `@sharadox/brand-generator-web-library/svg-arc-convert`
+
+- `convertSvgArc(arc: SvgArc): CubicCurve[] | undefined`: Converts an SVG elliptical arc into cubic Bézier curves exactly like kurbo 0.13 (`Arc::from_svg_arc`, then `to_cubic_beziers(0.1, …)`), in f64, with correctly rounded sines, cosines, tangents and arc tangents (as glibc gives them to Rust; V8's differ in the last bit).
+- `interface SvgArc`: An SVG elliptical arc (the `A` path command), in f64.
+- `interface CubicCurve`: A cubic Bézier curve from the current point: its two control points and its end point.
+
+### `@sharadox/brand-generator-web-library/svg-color-read`
+
+- `readSvgColor(text: string): SvgColor | undefined`: Reads a color the way svgtypes 0.16's `Color::from_str` does: `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()` and `rgba()` (numbers, or percentages), and the CSS named colors.
+- `type SvgColor = [number, number, number, number]`: A color's red, green, blue and alpha channels, from 0 to 255.
+
+### `@sharadox/brand-generator-web-library/svg-format`
+
+- `formatFiles(repository: string, patterns: string[], prettier?: string, command?: (program: string, parameters: string[], folder: string) => Promise<unknown>): Promise<void>`: Formats files (paths or patterns relative to the brand repository) with the brand repository's own Prettier and configuration (`node_modules/prettier`, `prettier.config.mjs`), so the output passes its `format:check`; `prettier` points at another Prettier command-line file.
+
+### `@sharadox/brand-generator-web-library/svg-path-convert`
+
+- `convertSvgPath(data: string): PathData | undefined`: Converts SVG path data (a `d` attribute) into a path exactly like usvg 0.51 (svgtypes 0.16's `SimplifyingPathParser` in f64: absolute coordinates, arcs as kurbo curves, smooth curves and horizontal and vertical lines resolved; then tiny-skia's `PathBuilder` in f32).
+- `interface PathSegment`: A path data segment as written: its command (lowercase), whether it is absolute, and its numbers.
+- `interface SimpleSegment`: A simplified, absolute segment: a move, a line, a quadratic or cubic curve, or a close, with its points in f64.
+
+### `@sharadox/brand-generator-web-library/svg-read`
+
+- `readSvg(text: string): SvgElement`: Reads an SVG document into its element tree, the way usvg 0.51 (through roxmltree) sees it: elements and their unprefixed attributes (entities decoded, white space characters in values turned into spaces); text, comments and processing instructions are dropped.
+- `interface SvgElement`: An SVG element: its name, its unprefixed attributes, its child elements, and its parent element.
+
+### `@sharadox/brand-generator-web-library/svg-shape-read`
+
+- `readSvgShapes(svg: string): (Shape | ShapeImage)[]`: Reads the visible paths of an SVG exactly like usvg 0.51 resolves them (tiny-skia paths in f32, absolute transforms composed in f32, fills and strokes with their inherited presentation attributes), in drawing order.
+- `interface ShapeGradientStop`: A gradient stop: its offset (0 to 1, never below the one before), color and opacity.
+- `interface ShapeGradient`: A linear gradient in the shape's own coordinates: its line (x1, y1, x2, y2), padded beyond, and its stops.
+- `interface ShapePaint`: A plain color paint and its opacity (f32, from 0 to 1); a gradient paint has its first stop's color too.
+- `interface ShapeFill extends ShapePaint`: How a shape is filled.
+- `interface ShapeStroke extends ShapePaint`: How a shape is stroked (lengths in f32).
+- `interface Shape`: A visible path of an SVG, as usvg 0.51 resolves it.
+- `interface ShapeImage`: A raster image of an SVG: its address, its box, and how it fits the box (`preserveAspectRatio`).
+
+### `@sharadox/brand-generator-web-library/text-font`
+
+- `FONT_SIZE: 22`: Text size, baseline and line box height, in user units.
+- `BASELINE: 24`
+- `LINE_HEIGHT: 32`
+- `LINE_INSET: number`: A text line is 4 parts of 8: the top and bottom ones are (nearly) always empty, so vertical spacing is measured to the middle ones.
+- `class TextFont`: A font file, shaped with HarfBuzz (the font's kerning and default features, ligatures off) and outlined from its own glyph data, at the brand's text size.
+- `inkExtent(contours: Segment[][]): [number, number] | undefined`: The exact horizontal ink extent: segment ends and curve extrema.
+- `extrema(values: number[]): number[]`: Parameters in (0, 1) where a quadratic or cubic Bézier coordinate has a local extremum.
+- `interface Glyph`: One glyph of a laid-out text.
+- `interface Layout`: A shaped text: its glyphs with ink (spaces have none) and the width from the first ink to the last.
+
+### `@sharadox/brand-generator-web-library/text-generate`
+
+- `interface TextOutput`: The documents of the text assets, and the folders (under `source/`) they own.
+- `generateText(design: BrandDesign, phrases: Phrase[], icon: Input | undefined, background: Input, font: (typeface: string, weight: string) => TextFont): TextOutput`: Every text asset: the phrases in each configured direction, typeface, weight, casing, color style and palette (with their labels and compositions; a phrase of several lines left to right, each line in its own font and palette), the characters they need (only in the variants and fonts they use), and the logotypes.
+- `isCharacterFolder(name: string): boolean`: Whether a folder under `source/` holds a character asset: a single character, or a named one.
+
+### `@sharadox/brand-generator-web-library/text-write`
+
+- `NAMED_CHARACTERS: Record<string, string>`: Characters without a case, named by their folder (a character can't always be a folder name).
+- `characterFolder(character: string): [string, string | undefined]`: The folder of a character and its casing folder, if it has one: a letter's folder is the lowercase letter, its casing folder picks the case; named characters have none.
+- `characterLabel(character: string): string`: The label of a character's path and text: the character, or its name.
+- `textLayerStyle(design: BrandDesign, typeface: string, weight: string, palette: string): [string, string][]`: The `index` layer style of a text: the font trio, the fill in a palette, no stroke.
+- `textGuides(width: number): XmlNode[]`: The guides of a text line `width` wide: the down (baseline), center and up lines, then the border.
+- `placeText(layout: Layout, direction: string, reversed: boolean): TextPlacement`: Where each glyph goes in a text direction: `left-to-right` as shaped; `right-to-left` the same (mirrored when `reversed`); `top-to-bottom` and `bottom-to-top` stack upright letters in a 32 wide column, one every 22 (`reversed` puts the first at the bottom).
+- `placedGuides(placement: TextPlacement): XmlNode[]`: The guides of a placed text: a line's, or a stacked column's center line and border.
+- `writeCharacter(font: TextFont, character: string): { nodes: XmlNode[]; width: number }`: A character's artwork: its hidden outline, then its editable text (moved left by its side bearing), and its ink width.
+- `translatePath(d: string, x: number, y: number): string`: A path's absolute commands moved by (x, y).
+- `interface TextOptions`: How a text is written besides its placement.
+- `writeText(font: TextFont, layout: Layout, placement: TextPlacement, text: string, label: string, options?: TextOptions): XmlNode[]`: A text's artwork built from its characters' artwork, each where the placement puts it: the hidden letters (last to first), then the editable text, both labeled `label`.
+- `applyCasing(value: string, casing: string): string`: The input (title case, no full stop) in a casing: `lowercase`, `uppercase`, `text` (sentence case with a full stop) or `emphasis` (as written).
+- `interface TextPlacement`: Where each glyph of a layout goes in a text direction (its ink's left edge, its line's top) and the canvas.
+
+### `@sharadox/brand-generator-web-library/transform`
+
+- `IDENTITY: Transform`: The identity transform.
+- `isIdentity(transform: Transform): boolean`: Whether a transform is the identity (tiny-skia's `is_identity`: -0 counts as 0).
+- `concatenateTransforms(a: Transform, b: Transform): Transform`: tiny-skia-path 0.12's `a.pre_concat(b)` in f32: `b` applied first, then `a`.
+- `readSvgTransform(text: string): Transform | null | undefined`: Reads an SVG `transform` attribute like usvg 0.51: svgtypes 0.16 composes the list in f64, then it is rounded to f32.
+- `interface Transform`: A 2D affine transform in tiny-skia's layout (f32): a point (x, y) becomes (sx·x + kx·y + tx, ky·x + sy·y + ty).
+
+### `@sharadox/brand-generator-web-library/xml-node`
+
+- `element(name: string, attributes?: [string, string][], children?: XmlNode[], text?: string): XmlNode`: An XML element.
+- `attributeOf(node: XmlNode, key: string): string | undefined`: An attribute's value, if the element has it.
+- `attributeSet(node: XmlNode, key: string, value: string): void`: Changes an attribute's value in place; the attribute must exist.
+- `valuesMap(node: XmlNode, change: (value: string) => string): XmlNode`: A copy of a tree with `change` applied to every attribute value.
+- `interface XmlNode`: One XML element: its name (with an `inkscape:` or `sodipodi:` prefix when it has one), its attributes in order, its children, and the text of a leaf element.
+
+### `@sharadox/brand-generator-web-library/xml-read`
+
+- `readXml(text: string): XmlNode`: Reads an XML document (an Inkscape SVG) into a tree, as the generator needs it: elements and attributes in the Inkscape or Sodipodi namespace get those prefixes, others their local name; namespace declarations, comments and processing instructions are left out; attribute values are decoded and their tabs and line breaks become spaces (XML attribute-value normalization); a leaf element keeps its text, trimmed, when there is any.
+
+### `@sharadox/brand-generator-web-library/xml-write`
+
+- `writeXml(node: XmlNode): string`: Writes a tree as XML, one element per line indented with tabs (Prettier formats it afterwards): groups and the root stay open/close pairs (`></g>`), other empty elements close themselves, leaf text is written with `&` and `<` escaped.
